@@ -547,7 +547,7 @@ equal(eval.addon.GetStatus().replaced, 0, "stop preserves reconciled replacement
 eval.timer(60)
 equal(eval.addon.GetStatus().owned, 2, "fallback preserves first owned snapshot")
 equal(eval.addon.GetStatus().replaced, 0, "fallback preserves first replaced snapshot")
-equal(eval.addon.Build, "0.1.0-alpha.8", "status build identifies test artifact")
+equal(eval.addon.Build, "0.1.0-alpha.9", "status build identifies test artifact")
 local boundApi = chattyFixture()
 local boundedEval = boot({debug = true}, false, boundApi)
 local boundFilter = boundApi.callbacks["1_1"]
@@ -720,4 +720,73 @@ local safePair = pairSanitize.addon.Diagnostics.ambiguityPairs[1].label
 equal(safePair:find("|", 1, true), nil, "pair label strips chat escapes")
 equal(safePair:find("\n", 1, true), nil, "pair label strips controls")
 equal(#safePair <= 129, true, "pair labels bounded to64 per folder")
+local loadInstalled = {Attune = true, ["+Wowhead_Looter"] = true, Other = true}
+local childPrint = "Interface/AddOns/Attune/Attune.lua:1394"
+local parentLoader = "Interface/AddOns/+Wowhead_Looter/Wowhead_Looter.lua:7401"
+for _, nativeLine in ipairs({"[C]: in function 'LoadAddOn'", '[C]: in function "LoadAddOn"',
+    "[C]: in function 'C_AddOns.LoadAddOn'", '  [C]:  in function "C_AddOns.LoadAddOn"  '}) do
+    local producer, reason, pair, matched = P.Source(childPrint .. "\r\n" .. nativeLine .. "\r\n" .. parentLoader, loadInstalled, "!NoWelcome")
+    equal(producer, "Attune", "native load boundary separates nested addon producer")
+    equal(reason, "identified")
+    equal(pair, nil)
+    equal(matched, true)
+end
+for _, nonBoundary in ipairs({"[C]: in function 'pcall'", "[C]: in function 'securecall'", "[C]: in function 'LoadAddOnExtra'",
+    "[C]: in function 'MyLoadAddOn'", "[C]: in function LoadAddOn", "[C]: in function 'LoadAddOn\"",
+    "prefix [C]: in function 'LoadAddOn'", "[C]: in function 'LoadAddOn' suffix",
+    "Interface/AddOns/Other/LoadAddOn.lua:1: in function 'LoadAddOn'", "Other.lua:1: in function 'C_AddOns.LoadAddOn'"}) do
+    local producer, reason, pair, matched = P.Source(childPrint .. "\n" .. nonBoundary .. "\n" .. parentLoader, loadInstalled, "!NoWelcome")
+    equal(producer, nil, "unrecognized loader text preserves fail-open ambiguity")
+    equal(reason, "ambiguous")
+    equal(type(pair), "table", "existing diagnostic pair retained")
+    equal(matched, false)
+end
+local nativeLoad = "[C]: in function 'LoadAddOn'"
+local sdkOnly = "Interface/AddOns/Other/Libs/AceAddon-3.0/AceAddon-3.0.lua:497"
+local producer, reason, pair, matched = P.Source(sdkOnly .. "\n" .. nativeLoad .. "\n" .. parentLoader, loadInstalled, "!NoWelcome")
+equal(producer, nil, "SDK-only above boundary has no producer")
+equal(reason, "unknown")
+equal(pair, nil)
+equal(matched, true)
+producer, reason, pair, matched = P.Source(childPrint .. "\nInterface/AddOns/Other/Main.lua:1\n" .. nativeLoad .. "\n" .. parentLoader, loadInstalled, "!NoWelcome")
+equal(producer, nil, "two actual producers above boundary remain ambiguous")
+equal(reason, "ambiguous")
+equal(pair[1], "Attune")
+equal(pair[2], "Other")
+equal(matched, true)
+producer, reason, pair, matched = P.Source(nativeLoad .. "\n" .. childPrint, loadInstalled, "!NoWelcome")
+equal(producer, nil, "producer only below boundary not attributed")
+equal(reason, "unknown")
+equal(matched, true)
+producer, reason, pair, matched = P.Source("Interface/AddOns/Uninstalled/Main.lua:1\n" .. nativeLoad .. "\n" .. childPrint, loadInstalled, "!NoWelcome")
+equal(producer, nil, "uninstalled producer above boundary still fails open")
+equal(reason, "uninstalled")
+equal(pair, nil)
+equal(matched, true)
+local nested = boot({allowed = {Attune = false}, debug = true}, false, nil, {"Attune", "+Wowhead_Looter"})
+nested.stack(childPrint .. "\n" .. sdkOnly .. "\n" .. nativeLoad .. "\n" .. parentLoader)
+nested.event("ADDON_LOADED", "Wowhead_CharacterExport")
+nested.env.ChatFrame1:AddMessage("private nested Attune welcome")
+equal(#nested.output, 0, "nested addon-load event trace attributes actual child producer")
+equal(nested.addon.Diagnostics.nativeLoadBoundaries, 1, "matched native-call counter")
+nested.addon.Diagnostics.nativeLoadBoundaries = 1000000000
+nested.env.ChatFrame1:AddMessage("private nested notice")
+equal(nested.addon.Diagnostics.nativeLoadBoundaries, 1000000000, "boundary count saturates")
+nested.addon.Diagnostics.RecordBoundary = function() error("diagnostic failed") end
+nested.env.ChatFrame1:AddMessage("private nested notice")
+equal(#nested.output, 0, "boundary diagnostic failure does not alter mute result")
+local boundaryOff = boot({allowed = {Attune = false}}, false, nil, {"Attune"})
+boundaryOff.stack(childPrint .. "\n" .. nativeLoad .. "\n" .. parentLoader)
+boundaryOff.env.ChatFrame1:AddMessage("debug off nested notice")
+equal(boundaryOff.addon.Diagnostics.nativeLoadBoundaries, 0, "debug-off boundary capture absent")
+local boundaryGate = boot({debug = true}, false, nil, {"Attune"})
+boundaryGate.stack(childPrint .. "\n" .. nativeLoad .. "\n" .. parentLoader)
+boundaryGate.addon.reporting = true
+boundaryGate.env.ChatFrame1:AddMessage("report nested")
+boundaryGate.addon.reporting = false
+equal(boundaryGate.addon.Diagnostics.nativeLoadBoundaries, 0, "self report boundary capture absent")
+boundaryGate.event("PLAYER_ENTERING_WORLD")
+boundaryGate.timer(15)
+boundaryGate.env.ChatFrame1:AddMessage("post window nested")
+equal(boundaryGate.addon.Diagnostics.nativeLoadBoundaries, 0, "post-window boundary capture absent")
 print("PASS: " .. checks .. " assertions (Lua " .. _VERSION .. "); mock APIs only")

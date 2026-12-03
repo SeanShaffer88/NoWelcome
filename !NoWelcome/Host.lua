@@ -6,7 +6,7 @@ local active, enteredWorld = false, false
 local started, deadline, stopReason, hookCount
 local lastOwned, lastReplaced = 0, 0
 local rebinds, cappedFrames = 0, 0
-addon.Build = "0.1.0-alpha.8"
+addon.Build = "0.1.0-alpha.9"
 local events = CreateFrame("Frame")
 
 local function now()
@@ -17,10 +17,13 @@ local function now()
 end
 
 -- Diagnostics are optional; instrumentation failure must never change chat policy.
-local function record(source, hidden, reason, pair)
+local function record(source, hidden, reason, pair, boundary)
     if addon.Diagnostics then pcall(addon.Diagnostics.Record, source, hidden, reason) end
     if pair and active and addon.db.debug == true and not addon.reporting and addon.Diagnostics then
         pcall(addon.Diagnostics.RecordAmbiguity, pair[1], pair[2])
+    end
+    if boundary and active and addon.db.debug == true and not addon.reporting and addon.Diagnostics then
+        pcall(addon.Diagnostics.RecordBoundary)
     end
 end
 
@@ -113,9 +116,9 @@ local function wrap(frame)
                     if Policy.IsReplaySource(stack) then
                         record(nil, false, "replayprotected")
                     else
-                        local source, reason, pair = Policy.Source(stack, installed, selfFolder)
+                        local source, reason, pair, boundary = Policy.Source(stack, installed, selfFolder)
                         local hidden = Policy.ShouldHide(addon.db, active, source)
-                        record(source, hidden, reason, pair)
+                        record(source, hidden, reason, pair, boundary)
                         if hidden then return end
                     end
                 else

@@ -1,12 +1,17 @@
 -- TEMPORARY: remove this module, slash registration and saved debug flag before public release.
 local _, addon = ...
 local Diagnostics = { reasons = {}, addons = {}, size = 0, omitted = 0, filterRows = {}, filterIndex = {}, filterOverflow = 0,
-    ambiguityPairs = {}, ambiguityIndex = {}, ambiguityOverflow = 0 }
+    ambiguityPairs = {}, ambiguityIndex = {}, ambiguityOverflow = 0, nativeLoadBoundaries = 0 }
 addon.Diagnostics = Diagnostics
 local reasonNames = { "typed", "unknown", "uninstalled", "invalid", "ambiguous", "stackerror", "replayprotected" }
 local function increment(value) return math.min((value or 0) + 1, 1000000000) end
 local function safeName(value)
     return tostring(value):gsub("[^%w _!.%-]", ""):sub(1, 64)
+end
+
+function Diagnostics.RecordBoundary()
+    if not addon.db or addon.db.debug ~= true or addon.reporting then return end
+    Diagnostics.nativeLoadBoundaries = increment(Diagnostics.nativeLoadBoundaries)
 end
 
 function Diagnostics.RecordAmbiguity(first, second)
@@ -124,6 +129,7 @@ local function report()
         write("ambiguity-source-pair=" .. pair.label .. " count=" .. pair.count)
     end
     write("ambiguity-pair-overflow=" .. Diagnostics.ambiguityOverflow)
+    write("native-load-boundary-calls=" .. Diagnostics.nativeLoadBoundaries)
 end
 
 function Diagnostics.Init()

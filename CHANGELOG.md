@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.0-alpha.9 — 2026-12-03
+
+- Separated a nested addon's message producer from its caller at strictly recognized native LoadAddOn stack frames.
+- Added a temporary matched-boundary counter. No Wowhead folder/file exclusion or broader library skip was added. Live retesting is pending.
+
 ## 0.1.0-alpha.8 — 2026-12-03
 
 - Added temporary counts for at most eight validated ambiguous addon-source pairs.
