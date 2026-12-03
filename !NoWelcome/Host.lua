@@ -6,7 +6,7 @@ local active, enteredWorld = false, false
 local started, deadline, stopReason, hookCount
 local lastOwned, lastReplaced = 0, 0
 local rebinds, cappedFrames = 0, 0
-addon.Build = "0.1.0-alpha.9"
+addon.Build = "0.1.0-alpha.10"
 local events = CreateFrame("Frame")
 
 local function now()
@@ -17,10 +17,13 @@ local function now()
 end
 
 -- Diagnostics are optional; instrumentation failure must never change chat policy.
-local function record(source, hidden, reason, pair, boundary)
+local function record(source, hidden, reason, pair, boundary, stack)
     if addon.Diagnostics then pcall(addon.Diagnostics.Record, source, hidden, reason) end
     if pair and active and addon.db.debug == true and not addon.reporting and addon.Diagnostics then
         pcall(addon.Diagnostics.RecordAmbiguity, pair[1], pair[2])
+        if reason == "ambiguous" then
+            pcall(addon.Diagnostics.RecordAmbiguousOrder, stack, installed, selfFolder, pair)
+        end
     end
     if boundary and active and addon.db.debug == true and not addon.reporting and addon.Diagnostics then
         pcall(addon.Diagnostics.RecordBoundary)
@@ -118,7 +121,7 @@ local function wrap(frame)
                     else
                         local source, reason, pair, boundary = Policy.Source(stack, installed, selfFolder)
                         local hidden = Policy.ShouldHide(addon.db, active, source)
-                        record(source, hidden, reason, pair, boundary)
+                        record(source, hidden, reason, pair, boundary, stack)
                         if hidden then return end
                     end
                 else

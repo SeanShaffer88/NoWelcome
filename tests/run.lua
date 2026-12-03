@@ -547,7 +547,7 @@ equal(eval.addon.GetStatus().replaced, 0, "stop preserves reconciled replacement
 eval.timer(60)
 equal(eval.addon.GetStatus().owned, 2, "fallback preserves first owned snapshot")
 equal(eval.addon.GetStatus().replaced, 0, "fallback preserves first replaced snapshot")
-equal(eval.addon.Build, "0.1.0-alpha.9", "status build identifies test artifact")
+equal(eval.addon.Build, "0.1.0-alpha.10", "status build identifies test artifact")
 local boundApi = chattyFixture()
 local boundedEval = boot({debug = true}, false, boundApi)
 local boundFilter = boundApi.callbacks["1_1"]
@@ -789,4 +789,76 @@ boundaryGate.event("PLAYER_ENTERING_WORLD")
 boundaryGate.timer(15)
 boundaryGate.env.ChatFrame1:AddMessage("post window nested")
 equal(boundaryGate.addon.Diagnostics.nativeLoadBoundaries, 0, "post-window boundary capture absent")
+local ordered = boot({debug = true, allowed = {Attune = false}, untouched = 17}, false, nil, {"Attune", "+Wowhead_Looter"})
+local orderedStack = table.concat({"Interface/AddOns/!NoWelcome/Host.lua:1", "Interface/AddOns/Blizzard_ChatFrameBase/Frame.lua:2",
+    "Interface/AddOns/Uninstalled/Libs/AceConsole-3.0/AceConsole-3.0.lua:33", childPrint, "[C]: in function 'pcall'",
+    "Interface/AddOns/Uninstalled/Libs/AceAddon-3.0/AceAddon-3.0.lua:497", parentLoader, nativeLoad,
+    "Interface/AddOns/Foo/PrivateFilename.lua:99", "[C]: in function 'xpcall'", '[C]: in function "securecallfunction"',
+    "[C]: in function 'securecall'", "[C]: in function 'PrivateNativeFunction'",
+    "Interface/AddOns/PrivateCharacterName/PrivateFilename.lua:27", "private message text and arguments"}, "\n")
+ordered.stack(orderedStack)
+local callsBeforeOrder = ordered.stackCalls()
+ordered.env.ChatFrame1:AddMessage("private ambiguous notice")
+equal(ordered.stackCalls() - callsBeforeOrder, 1, "ordered diagnostics reuse existing stack")
+equal(#ordered.output, 1, "ordered diagnostics do not change fail-open decision")
+local trace = ordered.addon.Diagnostics.ambiguousOrder
+equal(table.concat(trace.tokens, ","), "SELF,BLIZZARD,SDK_CONSOLE,P1,C_PCALL,SDK_ADDON,P2,C_LOAD_ADDON,OTHER:Foo,C_XPCALL,C_SECURECALL,C_SECURECALL,C_OTHER,OTHER,OTHER", "ordered tokens scan before and after loader boundary")
+equal(trace.label, "P1:Attune+P2:Wowhead_Looter")
+equal(trace.truncated, false)
+ordered.stack(parentLoader .. "\n" .. childPrint)
+ordered.env.ChatFrame1:AddMessage("second private ambiguous notice")
+equal(ordered.addon.Diagnostics.ambiguousOrder, trace, "only first qualifying trace captured")
+equal(ordered.env.NoWelcomeDB.untouched, 17, "diagnostics preserve unrelated saved fields")
+equal(ordered.env.NoWelcomeDB.allowed.Attune, false, "diagnostics preserve checkbox choices")
+local firstOrderedOutput = #ordered.output
+ordered.env.SlashCmdList.NOWELCOME("report")
+local sawOrder = false
+for index = firstOrderedOutput + 1, #ordered.output do
+    local line = ordered.output[index][1]
+    if line:find("ambiguity-order-pair=", 1, true) then
+        sawOrder = true
+        equal(#line <= 1536, true, "ordered report output capped")
+        equal(line:find("Private", 1, true), nil, "ordered report excludes private unknown names")
+        equal(line:find(".lua", 1, true), nil, "ordered report excludes filenames")
+        equal(line:find("private message", 1, true), nil, "ordered report excludes text")
+        print("ORDER DIAGNOSTIC FIXTURE: " .. line)
+    end
+end
+equal(sawOrder, true, "ordered trace included in report")
+local reversedOrder = boot({debug = true}, false, nil, {"Attune", "+Wowhead_Looter"})
+reversedOrder.stack(parentLoader .. "\n" .. childPrint)
+reversedOrder.env.ChatFrame1:AddMessage("private reversed notice")
+equal(reversedOrder.addon.Diagnostics.ambiguousOrder.label, "P1:Wowhead_Looter+P2:Attune", "P1/P2 follow actual first-producer ordering")
+equal(table.concat(reversedOrder.addon.Diagnostics.ambiguousOrder.tokens, ","), "P1,P2")
+local orderOff = boot()
+orderOff.stack("Interface/AddOns/Foo/Main.lua:1\nInterface/AddOns/Bar/Main.lua:2")
+orderOff.env.ChatFrame1:AddMessage("off")
+equal(orderOff.addon.Diagnostics.ambiguousOrder, nil, "debug off captures no ordered trace")
+local orderGate = boot({debug = true})
+orderGate.stack("Interface/AddOns/Foo/Main.lua:1\nInterface/AddOns/Bar/Main.lua:2")
+orderGate.addon.reporting = true
+orderGate.env.ChatFrame1:AddMessage("report")
+orderGate.addon.reporting = false
+equal(orderGate.addon.Diagnostics.ambiguousOrder, nil, "report capture gate")
+orderGate.event("PLAYER_ENTERING_WORLD")
+orderGate.timer(15)
+orderGate.env.ChatFrame1:AddMessage("after stop")
+equal(orderGate.addon.Diagnostics.ambiguousOrder, nil, "stopped capture gate")
+local orderCap = boot({debug = true})
+orderCap.stack("Interface/AddOns/Foo/Main.lua:1\nInterface/AddOns/Bar/Main.lua:2\n" .. string.rep("[C]: in function 'pcall'\n", 30))
+orderCap.env.ChatFrame1:AddMessage("cap")
+equal(#orderCap.addon.Diagnostics.ambiguousOrder.tokens, 24, "ordered token count bounded")
+equal(orderCap.addon.Diagnostics.ambiguousOrder.truncated, true)
+local longKnown = string.rep("x", 64)
+local lengthCap = boot({debug = true}, false, nil, {longKnown})
+lengthCap.stack("Interface/AddOns/Foo/Main.lua:1\nInterface/AddOns/Bar/Main.lua:2\n" .. string.rep("Interface/AddOns/" .. longKnown .. "/Private.lua:1\n", 30))
+lengthCap.env.ChatFrame1:AddMessage("length cap")
+local lengthTrace = lengthCap.addon.Diagnostics.ambiguousOrder
+equal(lengthTrace.truncated, true)
+equal(#("NoWelcome: ambiguity-order-pair=" .. lengthTrace.label .. " tokens=" .. table.concat(lengthTrace.tokens, ",") .. " truncated=true") <= 1536, true, "long known folder labels obey output cap")
+local brokenOrder = boot({debug = true})
+brokenOrder.addon.Diagnostics.RecordAmbiguousOrder = function() error("diagnostic failed") end
+brokenOrder.stack("Interface/AddOns/Foo/Main.lua:1\nInterface/AddOns/Bar/Main.lua:2")
+brokenOrder.env.ChatFrame1:AddMessage("diagnostic failure")
+equal(#brokenOrder.output, 1, "ordered diagnostic failure leaves fail-open forwarding unchanged")
 print("PASS: " .. checks .. " assertions (Lua " .. _VERSION .. "); mock APIs only")

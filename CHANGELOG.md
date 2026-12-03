@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.0-alpha.10 — 2026-12-03
+
+- Added one temporary ordered-token diagnostic for the first ambiguous startup source pair, capped at 24 tokens and 1,536 output characters.
+- Kept attribution, muting, UI and lifecycle behavior unchanged. This build gathers evidence for the remaining Attune welcome.
+
 ## 0.1.0-alpha.9 — 2026-12-03
 
 - Separated a nested addon's message producer from its caller at strictly recognized native LoadAddOn stack frames.

@@ -9,6 +9,45 @@ local function safeName(value)
     return tostring(value):gsub("[^%w _!.%-]", ""):sub(1, 64)
 end
 
+function Diagnostics.RecordAmbiguousOrder(stack, installed, selfFolder, pair)
+    if Diagnostics.ambiguousOrder or not addon.db or addon.db.debug ~= true or addon.reporting then return end
+    if type(stack) ~= "string" or #stack > 32768 or type(installed) ~= "table" or type(pair) ~= "table" then return end
+    local first, second = pair[1], pair[2]
+    if type(first) ~= "string" or type(second) ~= "string" or not installed[first] or not installed[second]
+        or first == second or first == selfFolder or second == selfFolder or first:match("^Blizzard_") or second:match("^Blizzard_") then return end
+    local label = "P1:" .. safeName(first) .. "+P2:" .. safeName(second)
+    local tokens, truncated, used = {}, false, 0
+    local budget = 1536 - #label - 80
+    for line in stack:gsub("\\", "/"):gmatch("[^\n\r]+") do
+        local token = "OTHER"
+        local native = line:match("^%s*%[C%]:%s+in function '([^']+)'%s*$")
+            or line:match('^%s*%[C%]:%s+in function "([^"]+)"%s*$')
+        if native then
+            if native == "LoadAddOn" or native == "C_AddOns.LoadAddOn" then token = "C_LOAD_ADDON"
+            elseif native == "pcall" then token = "C_PCALL"
+            elseif native == "xpcall" then token = "C_XPCALL"
+            elseif native == "securecall" or native == "securecallfunction" then token = "C_SECURECALL"
+            else token = "C_OTHER" end
+        else
+            local folder, path = line:match("[Ii]nterface/[Aa]dd[Oo]ns/([^/]+)/(.+)")
+            if folder then
+                local relative = path:match("^([^:%]\"]+)")
+                if relative and relative:match("^[Ll][Ii][Bb][Ss]/AceAddon%-3%.0/AceAddon%-3%.0%.lua$") then token = "SDK_ADDON"
+                elseif relative and relative:match("^[Ll][Ii][Bb][Ss]/AceConsole%-3%.0/AceConsole%-3%.0%.lua$") then token = "SDK_CONSOLE"
+                elseif folder == first then token = "P1"
+                elseif folder == second then token = "P2"
+                elseif folder == selfFolder then token = "SELF"
+                elseif folder:match("^Blizzard_") then token = "BLIZZARD"
+                elseif installed[folder] then token = "OTHER:" .. safeName(folder) end
+            end
+        end
+        local size = #token + (#tokens > 0 and 1 or 0)
+        if #tokens >= 24 or used + size > budget then truncated = true; break end
+        tokens[#tokens + 1], used = token, used + size
+    end
+    Diagnostics.ambiguousOrder = { label = label, tokens = tokens, truncated = truncated }
+end
+
 function Diagnostics.RecordBoundary()
     if not addon.db or addon.db.debug ~= true or addon.reporting then return end
     Diagnostics.nativeLoadBoundaries = increment(Diagnostics.nativeLoadBoundaries)
@@ -130,6 +169,10 @@ local function report()
     end
     write("ambiguity-pair-overflow=" .. Diagnostics.ambiguityOverflow)
     write("native-load-boundary-calls=" .. Diagnostics.nativeLoadBoundaries)
+    if Diagnostics.ambiguousOrder then
+        local order = Diagnostics.ambiguousOrder
+        write("ambiguity-order-pair=" .. order.label .. " tokens=" .. table.concat(order.tokens, ",") .. " truncated=" .. tostring(order.truncated))
+    end
 end
 
 function Diagnostics.Init()
