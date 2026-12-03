@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.0-alpha.11 — 2026-12-03
+
+- Recognized exact named AceAddon activation dispatch frames from installed SDK hosts, so callback-owned notices are not attributed to ancestral loader addons.
+- Kept anonymous frames, generic pcall and near-match paths outside that boundary. Added separate temporary SDK match counters.
+- Confirmed Attune's welcome absent from normal and Copy Chat after a live reload with both Wowhead components enabled; broader compatibility checks remain incomplete.
+
+## 0.1.0-alpha.10 — 2026-12-03
+
+- Added one temporary ordered-token diagnostic for the first ambiguous startup source pair, capped at 24 tokens and 1,536 output characters.
+- Kept attribution, muting, UI and lifecycle behavior unchanged. This build gathers evidence for the remaining Attune welcome.
+
+## 0.1.0-alpha.9 — 2026-12-03
+
+- Separated a nested addon's message producer from its caller at strictly recognized native LoadAddOn stack frames.
+- Added a temporary matched-boundary counter. No Wowhead folder/file exclusion or broader library skip was added. Live retesting is pending.
+
 ## 0.1.0-alpha.8 — 2026-12-03
 
 - Added temporary counts for at most eight validated ambiguous addon-source pairs.

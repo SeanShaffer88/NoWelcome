@@ -547,7 +547,7 @@ equal(eval.addon.GetStatus().replaced, 0, "stop preserves reconciled replacement
 eval.timer(60)
 equal(eval.addon.GetStatus().owned, 2, "fallback preserves first owned snapshot")
 equal(eval.addon.GetStatus().replaced, 0, "fallback preserves first replaced snapshot")
-equal(eval.addon.Build, "0.1.0-alpha.8", "status build identifies test artifact")
+equal(eval.addon.Build, "0.1.0-alpha.11", "status build identifies test artifact")
 local boundApi = chattyFixture()
 local boundedEval = boot({debug = true}, false, boundApi)
 local boundFilter = boundApi.callbacks["1_1"]
@@ -720,4 +720,201 @@ local safePair = pairSanitize.addon.Diagnostics.ambiguityPairs[1].label
 equal(safePair:find("|", 1, true), nil, "pair label strips chat escapes")
 equal(safePair:find("\n", 1, true), nil, "pair label strips controls")
 equal(#safePair <= 129, true, "pair labels bounded to64 per folder")
+local loadInstalled = {Attune = true, ["+Wowhead_Looter"] = true, Other = true}
+local childPrint = "Interface/AddOns/Attune/Attune.lua:1394"
+local parentLoader = "Interface/AddOns/+Wowhead_Looter/Wowhead_Looter.lua:7401"
+for _, nativeLine in ipairs({"[C]: in function 'LoadAddOn'", '[C]: in function "LoadAddOn"',
+    "[C]: in function 'C_AddOns.LoadAddOn'", '  [C]:  in function "C_AddOns.LoadAddOn"  '}) do
+    local producer, reason, pair, matched = P.Source(childPrint .. "\r\n" .. nativeLine .. "\r\n" .. parentLoader, loadInstalled, "!NoWelcome")
+    equal(producer, "Attune", "native load boundary separates nested addon producer")
+    equal(reason, "identified")
+    equal(pair, nil)
+    equal(matched, true)
+end
+for _, nonBoundary in ipairs({"[C]: in function 'pcall'", "[C]: in function 'securecall'", "[C]: in function 'LoadAddOnExtra'",
+    "[C]: in function 'MyLoadAddOn'", "[C]: in function LoadAddOn", "[C]: in function 'LoadAddOn\"",
+    "prefix [C]: in function 'LoadAddOn'", "[C]: in function 'LoadAddOn' suffix",
+    "Interface/AddOns/Other/LoadAddOn.lua:1: in function 'LoadAddOn'", "Other.lua:1: in function 'C_AddOns.LoadAddOn'"}) do
+    local producer, reason, pair, matched = P.Source(childPrint .. "\n" .. nonBoundary .. "\n" .. parentLoader, loadInstalled, "!NoWelcome")
+    equal(producer, nil, "unrecognized loader text preserves fail-open ambiguity")
+    equal(reason, "ambiguous")
+    equal(type(pair), "table", "existing diagnostic pair retained")
+    equal(matched, false)
+end
+local nativeLoad = "[C]: in function 'LoadAddOn'"
+local sdkOnly = "Interface/AddOns/Other/Libs/AceAddon-3.0/AceAddon-3.0.lua:497"
+local producer, reason, pair, matched = P.Source(sdkOnly .. "\n" .. nativeLoad .. "\n" .. parentLoader, loadInstalled, "!NoWelcome")
+equal(producer, nil, "SDK-only above boundary has no producer")
+equal(reason, "unknown")
+equal(pair, nil)
+equal(matched, true)
+producer, reason, pair, matched = P.Source(childPrint .. "\nInterface/AddOns/Other/Main.lua:1\n" .. nativeLoad .. "\n" .. parentLoader, loadInstalled, "!NoWelcome")
+equal(producer, nil, "two actual producers above boundary remain ambiguous")
+equal(reason, "ambiguous")
+equal(pair[1], "Attune")
+equal(pair[2], "Other")
+equal(matched, true)
+producer, reason, pair, matched = P.Source(nativeLoad .. "\n" .. childPrint, loadInstalled, "!NoWelcome")
+equal(producer, nil, "producer only below boundary not attributed")
+equal(reason, "unknown")
+equal(matched, true)
+producer, reason, pair, matched = P.Source("Interface/AddOns/Uninstalled/Main.lua:1\n" .. nativeLoad .. "\n" .. childPrint, loadInstalled, "!NoWelcome")
+equal(producer, nil, "uninstalled producer above boundary still fails open")
+equal(reason, "uninstalled")
+equal(pair, nil)
+equal(matched, true)
+local nested = boot({allowed = {Attune = false}, debug = true}, false, nil, {"Attune", "+Wowhead_Looter"})
+nested.stack(childPrint .. "\n" .. sdkOnly .. "\n" .. nativeLoad .. "\n" .. parentLoader)
+nested.event("ADDON_LOADED", "Wowhead_CharacterExport")
+nested.env.ChatFrame1:AddMessage("private nested Attune welcome")
+equal(#nested.output, 0, "nested addon-load event trace attributes actual child producer")
+equal(nested.addon.Diagnostics.nativeLoadBoundaries, 1, "matched native-call counter")
+nested.addon.Diagnostics.nativeLoadBoundaries = 1000000000
+nested.env.ChatFrame1:AddMessage("private nested notice")
+equal(nested.addon.Diagnostics.nativeLoadBoundaries, 1000000000, "boundary count saturates")
+nested.addon.Diagnostics.RecordBoundary = function() error("diagnostic failed") end
+nested.env.ChatFrame1:AddMessage("private nested notice")
+equal(#nested.output, 0, "boundary diagnostic failure does not alter mute result")
+local boundaryOff = boot({allowed = {Attune = false}}, false, nil, {"Attune"})
+boundaryOff.stack(childPrint .. "\n" .. nativeLoad .. "\n" .. parentLoader)
+boundaryOff.env.ChatFrame1:AddMessage("debug off nested notice")
+equal(boundaryOff.addon.Diagnostics.nativeLoadBoundaries, 0, "debug-off boundary capture absent")
+local boundaryGate = boot({debug = true}, false, nil, {"Attune"})
+boundaryGate.stack(childPrint .. "\n" .. nativeLoad .. "\n" .. parentLoader)
+boundaryGate.addon.reporting = true
+boundaryGate.env.ChatFrame1:AddMessage("report nested")
+boundaryGate.addon.reporting = false
+equal(boundaryGate.addon.Diagnostics.nativeLoadBoundaries, 0, "self report boundary capture absent")
+boundaryGate.event("PLAYER_ENTERING_WORLD")
+boundaryGate.timer(15)
+boundaryGate.env.ChatFrame1:AddMessage("post window nested")
+equal(boundaryGate.addon.Diagnostics.nativeLoadBoundaries, 0, "post-window boundary capture absent")
+local ordered = boot({debug = true, allowed = {Attune = false}, untouched = 17}, false, nil, {"Attune", "+Wowhead_Looter"})
+local orderedStack = table.concat({"Interface/AddOns/!NoWelcome/Host.lua:1", "Interface/AddOns/Blizzard_ChatFrameBase/Frame.lua:2",
+    "Interface/AddOns/Uninstalled/Libs/AceConsole-3.0/AceConsole-3.0.lua:33", childPrint, "[C]: in function 'pcall'",
+    "Interface/AddOns/Uninstalled/Libs/AceAddon-3.0/AceAddon-3.0.lua:497", parentLoader, nativeLoad,
+    "Interface/AddOns/Foo/PrivateFilename.lua:99", "[C]: in function 'xpcall'", '[C]: in function "securecallfunction"',
+    "[C]: in function 'securecall'", "[C]: in function 'PrivateNativeFunction'",
+    "Interface/AddOns/PrivateCharacterName/PrivateFilename.lua:27", "private message text and arguments"}, "\n")
+ordered.stack(orderedStack)
+local callsBeforeOrder = ordered.stackCalls()
+ordered.env.ChatFrame1:AddMessage("private ambiguous notice")
+equal(ordered.stackCalls() - callsBeforeOrder, 1, "ordered diagnostics reuse existing stack")
+equal(#ordered.output, 1, "ordered diagnostics do not change fail-open decision")
+local trace = ordered.addon.Diagnostics.ambiguousOrder
+equal(table.concat(trace.tokens, ","), "SELF,BLIZZARD,SDK_CONSOLE,P1,C_PCALL,SDK_ADDON,P2,C_LOAD_ADDON,OTHER:Foo,C_XPCALL,C_SECURECALL,C_SECURECALL,C_OTHER,OTHER,OTHER", "ordered tokens scan before and after loader boundary")
+equal(trace.label, "P1:Attune+P2:Wowhead_Looter")
+equal(trace.truncated, false)
+ordered.stack(parentLoader .. "\n" .. childPrint)
+ordered.env.ChatFrame1:AddMessage("second private ambiguous notice")
+equal(ordered.addon.Diagnostics.ambiguousOrder, trace, "only first qualifying trace captured")
+equal(ordered.env.NoWelcomeDB.untouched, 17, "diagnostics preserve unrelated saved fields")
+equal(ordered.env.NoWelcomeDB.allowed.Attune, false, "diagnostics preserve checkbox choices")
+local firstOrderedOutput = #ordered.output
+ordered.env.SlashCmdList.NOWELCOME("report")
+local sawOrder = false
+for index = firstOrderedOutput + 1, #ordered.output do
+    local line = ordered.output[index][1]
+    if line:find("ambiguity-order-pair=", 1, true) then
+        sawOrder = true
+        equal(#line <= 1536, true, "ordered report output capped")
+        equal(line:find("Private", 1, true), nil, "ordered report excludes private unknown names")
+        equal(line:find(".lua", 1, true), nil, "ordered report excludes filenames")
+        equal(line:find("private message", 1, true), nil, "ordered report excludes text")
+        print("ORDER DIAGNOSTIC FIXTURE: " .. line)
+    end
+end
+equal(sawOrder, true, "ordered trace included in report")
+local reversedOrder = boot({debug = true}, false, nil, {"Attune", "+Wowhead_Looter"})
+reversedOrder.stack(parentLoader .. "\n" .. childPrint)
+reversedOrder.env.ChatFrame1:AddMessage("private reversed notice")
+equal(reversedOrder.addon.Diagnostics.ambiguousOrder.label, "P1:Wowhead_Looter+P2:Attune", "P1/P2 follow actual first-producer ordering")
+equal(table.concat(reversedOrder.addon.Diagnostics.ambiguousOrder.tokens, ","), "P1,P2")
+local orderOff = boot()
+orderOff.stack("Interface/AddOns/Foo/Main.lua:1\nInterface/AddOns/Bar/Main.lua:2")
+orderOff.env.ChatFrame1:AddMessage("off")
+equal(orderOff.addon.Diagnostics.ambiguousOrder, nil, "debug off captures no ordered trace")
+local orderGate = boot({debug = true})
+orderGate.stack("Interface/AddOns/Foo/Main.lua:1\nInterface/AddOns/Bar/Main.lua:2")
+orderGate.addon.reporting = true
+orderGate.env.ChatFrame1:AddMessage("report")
+orderGate.addon.reporting = false
+equal(orderGate.addon.Diagnostics.ambiguousOrder, nil, "report capture gate")
+orderGate.event("PLAYER_ENTERING_WORLD")
+orderGate.timer(15)
+orderGate.env.ChatFrame1:AddMessage("after stop")
+equal(orderGate.addon.Diagnostics.ambiguousOrder, nil, "stopped capture gate")
+local orderCap = boot({debug = true})
+orderCap.stack("Interface/AddOns/Foo/Main.lua:1\nInterface/AddOns/Bar/Main.lua:2\n" .. string.rep("[C]: in function 'pcall'\n", 30))
+orderCap.env.ChatFrame1:AddMessage("cap")
+equal(#orderCap.addon.Diagnostics.ambiguousOrder.tokens, 24, "ordered token count bounded")
+equal(orderCap.addon.Diagnostics.ambiguousOrder.truncated, true)
+local longKnown = string.rep("x", 64)
+local lengthCap = boot({debug = true}, false, nil, {longKnown})
+lengthCap.stack("Interface/AddOns/Foo/Main.lua:1\nInterface/AddOns/Bar/Main.lua:2\n" .. string.rep("Interface/AddOns/" .. longKnown .. "/Private.lua:1\n", 30))
+lengthCap.env.ChatFrame1:AddMessage("length cap")
+local lengthTrace = lengthCap.addon.Diagnostics.ambiguousOrder
+equal(lengthTrace.truncated, true)
+equal(#("NoWelcome: ambiguity-order-pair=" .. lengthTrace.label .. " tokens=" .. table.concat(lengthTrace.tokens, ",") .. " truncated=true") <= 1536, true, "long known folder labels obey output cap")
+local brokenOrder = boot({debug = true})
+brokenOrder.addon.Diagnostics.RecordAmbiguousOrder = function() error("diagnostic failed") end
+brokenOrder.stack("Interface/AddOns/Foo/Main.lua:1\nInterface/AddOns/Bar/Main.lua:2")
+brokenOrder.env.ChatFrame1:AddMessage("diagnostic failure")
+equal(#brokenOrder.output, 1, "ordered diagnostic failure leaves fail-open forwarding unchanged")
+local activationInstalled = {Attune = true, SDKHost = true, Other = true, ["+Wowhead_Looter"] = true}
+local activationPrefix = "Interface/AddOns/SDKHost/Libs/AceAddon-3.0/AceAddon-3.0.lua:523: in function "
+for _, namedContext in ipairs({"'EnableAddon'", '"EnableAddon"', "'InitializeAddon'", '"InitializeAddon"'}) do
+    local source, reason, pair, nativeMatched, activation = P.Source(childPrint .. "\n" .. activationPrefix .. namedContext .. "\n" .. parentLoader, activationInstalled, "!NoWelcome")
+    equal(source, "Attune", "named SDK activation ends ancestral attribution")
+    equal(reason, "identified")
+    equal(pair, nil)
+    equal(nativeMatched, false, "native boundary flag contract unchanged")
+    equal(activation, namedContext:sub(2, -2))
+end
+local namedEnable = activationPrefix .. "'EnableAddon'"
+local source, reason, pair, nativeMatched, activation = P.Source(sdkOnly .. "\n" .. namedEnable .. "\n" .. parentLoader, activationInstalled, "!NoWelcome")
+equal(source, nil, "SDK-only frames above activation stay unknown")
+equal(reason, "unknown")
+equal(activation, "EnableAddon")
+source, reason, pair, nativeMatched, activation = P.Source(childPrint .. "\nInterface/AddOns/Other/Main.lua:1\n" .. namedEnable .. "\n" .. parentLoader, activationInstalled, "!NoWelcome")
+equal(source, nil)
+equal(reason, "ambiguous", "two actual producers above activation remain ambiguous")
+equal(pair[1], "Attune")
+equal(pair[2], "Other")
+equal(activation, "EnableAddon")
+source, reason, pair, nativeMatched, activation = P.Source(namedEnable .. "\n" .. childPrint, activationInstalled, "!NoWelcome")
+equal(source, nil, "producer below SDK activation ignored")
+equal(reason, "unknown")
+for _, nearContext in ipairs({"'safecall'", "'OnEvent'", "'EnableAddonExtra'", "'AceAddon.EnableAddon'", "'initializeAddon'", "EnableAddon", "'EnableAddon\"", "'EnableAddon' suffix", "<anonymous:516>"}) do
+    local actual, why, _, _, sdkMatch = P.Source(childPrint .. "\n" .. activationPrefix .. nearContext .. "\n" .. parentLoader, activationInstalled, "!NoWelcome")
+    equal(actual, nil)
+    equal(why, "ambiguous", "noncanonical SDK context does not terminate scan")
+    equal(sdkMatch, nil)
+end
+for _, nearPath in ipairs({"Other/AceAddon-3.0/AceAddon-3.0.lua", "Libs/AceAddon-3.0/AceAddon-3.0.luaExtra", "Libs/Other/Other.lua"}) do
+    local actual, why, _, _, sdkMatch = P.Source(childPrint .. "\nInterface/AddOns/SDKHost/" .. nearPath .. ":523: in function 'EnableAddon'\n" .. parentLoader, activationInstalled, "!NoWelcome")
+    equal(actual, nil)
+    equal(why, "ambiguous", "near-match SDK file not a boundary")
+    equal(sdkMatch, nil)
+end
+source, reason, pair, nativeMatched, activation = P.Source(childPrint .. "\nInterface/AddOns/Uninstalled/Libs/AceAddon-3.0/AceAddon-3.0.lua:523: in function 'EnableAddon'\n" .. parentLoader, activationInstalled, "!NoWelcome")
+equal(source, nil)
+equal(reason, "ambiguous", "unknown SDK host cannot establish boundary")
+equal(activation, nil)
+source, reason, pair, nativeMatched, activation = P.Source(childPrint .. "\r\nInterface\\AddOns\\SDKHost\\LIBS\\AceAddon-3.0\\AceAddon-3.0.lua:494: in function \"InitializeAddon\"\r\n" .. parentLoader, activationInstalled, "!NoWelcome")
+equal(source, "Attune", "activation path separators/Libs case normalize")
+equal(activation, "InitializeAddon")
+local activating = boot({debug = true, allowed = {Attune = false}}, false, nil, {"Attune", "SDKHost", "+Wowhead_Looter"})
+activating.stack(childPrint .. "\n" .. namedEnable .. "\n" .. parentLoader)
+activating.env.ChatFrame1:AddMessage("private callback-owned welcome")
+equal(#activating.output, 0, "SDK callback-owned muted notice suppressed")
+equal(activating.addon.Diagnostics.sdkEnableBoundaries, 1, "SDK match counted separately")
+equal(activating.addon.Diagnostics.nativeLoadBoundaries, 0, "SDK match does not inflate native-load counter")
+activating.addon.Diagnostics.RecordActivation = function() error("diagnostic failed") end
+activating.env.ChatFrame1:AddMessage("private callback-owned welcome")
+equal(#activating.output, 0, "SDK diagnostics cannot alter suppression")
+local orderActivation = boot({debug = true}, false, nil, {"SDKHost"})
+orderActivation.stack("Interface/AddOns/Foo/Main.lua:1\nInterface/AddOns/Bar/Main.lua:2\n" .. namedEnable)
+orderActivation.env.ChatFrame1:AddMessage("ambiguous SDK callback")
+equal(orderActivation.addon.Diagnostics.ambiguousOrder.tokens[3], "SDK_ENABLE", "diagnostic token reuses exact activation matcher")
 print("PASS: " .. checks .. " assertions (Lua " .. _VERSION .. "); mock APIs only")
