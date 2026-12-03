@@ -1,10 +1,12 @@
 local selfFolder, addon = ...
 local Policy = addon.Policy
 local installed, wrappers = {}, {}
+local frameRecords = {}
 local active, enteredWorld = false, false
 local started, deadline, stopReason, hookCount
 local lastOwned, lastReplaced = 0, 0
-addon.Build = "0.1.0-alpha.6"
+local rebinds, cappedFrames = 0, 0
+addon.Build = "0.1.0-alpha.7"
 local events = CreateFrame("Frame")
 
 local function now()
@@ -38,6 +40,7 @@ function addon.GetStatus()
     if #wrappers > 0 then owned, replaced = ownership() end
     return { active = active, reason = stopReason or "startup", installed = count, muted = muted,
         owned = owned, replaced = replaced,
+        rebinds = rebinds, cappedFrames = cappedFrames,
         hooks = hookCount or 0, elapsed = current and started and math.max(0, current - started),
         deadline = started and deadline and deadline - started }
 end
@@ -65,6 +68,8 @@ end
 local function stop(reason)
     if not stopReason then stopReason = reason end
     active = false
+    -- Disable every live guard before restoring any chain. Older generations are already disabled.
+    for _, item in ipairs(wrappers) do item.token.enabled = false end
     if #wrappers > 0 then lastOwned, lastReplaced = ownership() end
     for _, item in ipairs(wrappers) do
         if item.frame.AddMessage == item.wrapper then item.frame.AddMessage = item.original end
@@ -76,10 +81,27 @@ end
 
 local function wrap(frame)
     if not frame or type(frame.AddMessage) ~= "function" then return end
+    local item = frameRecords[frame]
+    if item and (item.capped or frame.AddMessage == item.wrapper) then return end
+    if item then
+        item.token.enabled = false
+        if item.generation >= 32 then
+            item.capped = true
+            cappedFrames = cappedFrames + 1
+            return
+        end
+        rebinds = rebinds + 1
+    else
+        item = { frame = frame, generation = 0 }
+        frameRecords[frame] = item
+        wrappers[#wrappers + 1] = item
+        hookCount = (hookCount or 0) + 1
+    end
     local original = frame.AddMessage
+    local token = { enabled = true }
     local function wrapper(self, ...)
         -- Typed messages carry routing IDs in positions 5–7 after text/RGB.
-        if active and not addon.reporting then
+        if token.enabled and active and not addon.reporting then
             if select(5, ...) ~= nil or select(6, ...) ~= nil or select(7, ...) ~= nil then
                 record(nil, false, "typed")
             else
@@ -101,8 +123,13 @@ local function wrap(frame)
         return original(self, ...)
     end
     frame.AddMessage = wrapper
-    hookCount = (hookCount or 0) + 1
-    wrappers[#wrappers + 1] = { frame = frame, wrapper = wrapper, original = original }
+    item.wrapper, item.original, item.token = wrapper, original, token
+    item.generation = item.generation + 1
+end
+
+local function reconcile()
+    if not active or InCombatLockdown() then return end
+    for i = 1, (NUM_CHAT_WINDOWS or 10) do wrap(_G["ChatFrame" .. i]) end
 end
 
 events:RegisterEvent("ADDON_LOADED")
@@ -130,7 +157,7 @@ events:SetScript("OnEvent", function(_, event, loaded)
         -- Missing timing support fails open; no permanent chat interception.
         if C_Timer and C_Timer.After and not InCombatLockdown() then
             active = true
-            for i = 1, (NUM_CHAT_WINDOWS or 10) do wrap(_G["ChatFrame" .. i]) end
+            reconcile()
             events:RegisterEvent("PLAYER_ENTERING_WORLD")
             events:RegisterEvent("PLAYER_REGEN_DISABLED")
             C_Timer.After(60, function() stop("fallback-timeout") end)
@@ -139,10 +166,12 @@ events:SetScript("OnEvent", function(_, event, loaded)
         end
         if addon.Chattynator then pcall(addon.Chattynator.TryRegister) end
     elseif event == "ADDON_LOADED" and addon.db then
+        reconcile()
         addon.CreateSettings()
         if addon.Chattynator then pcall(addon.Chattynator.TryRegister) end
     elseif event == "PLAYER_ENTERING_WORLD" and not enteredWorld then
         enteredWorld = true
+        reconcile()
         local current = now()
         if current and deadline then deadline = math.min(deadline, current + 15) end
         C_Timer.After(15, function() stop("startup-complete") end)

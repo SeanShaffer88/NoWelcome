@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.0-alpha.7 — 2026-12-03
+
+- Added bounded outer startup guards after late chat-addon method replacement, so muted calls can stop before foreign hook chains execute.
+- Improved native attribution through the exact shared AceConsole printer and AceAddon dispatcher files while preserving ambiguous-source safety.
+- Added rebind/cap diagnostics. Typed messages, replay protections, Chattynator metadata rules and startup timing remain unchanged. Live retesting is pending.
+
 ## 0.1.0-alpha.6 — 2026-12-03
 
 - Added temporary bounded Chattynator filter-evaluation reason counts to identify remaining startup notices without retaining chat text, IDs or paths.
