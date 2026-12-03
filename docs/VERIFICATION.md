@@ -1,5 +1,13 @@
 # Verification
 
+## Regular Release 0.1.0
+
+The regular 0.1.0 candidate removes temporary diagnostics and slash commands while preserving startup guards, source attribution, protected history paths and optional Chattynator filtering. Local release checks exercise actual Lua 5.1 syntax, functional mocks, retired-debug-field cleanup and package parity. No new game input, installation or fresh in-game check of this diagnostic-free package was performed. The historical live observations below apply to the earlier alpha.11 core and establish only their stated scope.
+
+All diagnostic commands, counters, temporary report relays and status/trace APIs mentioned in the following historical sections have been removed from 0.1.0. Existing addon choices and unrelated saved data are preserved; only the retired debug preference is cleared. Broad taint/combat, performance, UI-scale/keyboard and full third-party-feature certification remain unperformed.
+
+## Historical Development And Test Evidence
+
 Target: WoW Forever, Interface 16001, Lua 5.1. Source commit d9c22e32cb240afb82bb2ecefbb78ef935333f59 is labeled 1.60.1 (71139). Installed client build not inspected.
 
 Reviewed source: https://github.com/Gethe/wow-ui-source/tree/d9c22e32cb240afb82bb2ecefbb78ef935333f59/Interface/AddOns

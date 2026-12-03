@@ -73,7 +73,7 @@ local function boot(saved, combat, chatty, extraNames)
         end }
     end
     local original = env.ChatFrame1.AddMessage
-    for _, file in ipairs({"Policy.lua", "Diagnostics.lua", "Chattynator.lua", "Settings.lua", "Host.lua"}) do
+    for _, file in ipairs({"Policy.lua", "Chattynator.lua", "Settings.lua", "Host.lua"}) do
         local chunk = assert(loadfile(root .. "/" .. file))
         setfenv(chunk, env)
         chunk("!NoWelcome", addon)
@@ -220,96 +220,16 @@ bulk.addon.uncheckAll.scripts.OnClick()
 local bulkReload = boot(bulk.env.NoWelcomeDB)
 equal(bulkReload.addon.Policy.IsAllowed(bulkReload.addon.db, "Foo"), false, "bulk choices survive reload")
 equal(bulkReload.addon.Policy.IsAllowed(bulkReload.addon.db, "Bar"), false, "hidden bulk choices survive reload")
-local diag = boot({allowed = {Foo = false}})
-equal(diag.env.NoWelcomeDB.debug, false, "debug defaults off")
-equal(diag.env.SLASH_NOWELCOME1, "/nowelcome", "slash registration")
-diag.stack("Interface/AddOns/Foo/Main.lua:1")
-diag.env.ChatFrame1:AddMessage("private welcome")
-equal(#diag.output, 0, "default-off suppression unchanged")
-equal(diag.addon.Diagnostics.size, 0, "default off captures nothing")
-diag.env.SlashCmdList.NOWELCOME("debug on")
-equal(diag.env.NoWelcomeDB.debug, true, "debug on persists")
-local outputBefore = #diag.output
-diag.env.ChatFrame1:AddMessage("private welcome")
-equal(#diag.output, outputBefore, "debug-on suppression unchanged")
-equal(diag.addon.Diagnostics.addons.Foo.hidden, 1)
-diag.stack("Interface/AddOns/Bar/Main.lua:1")
-diag.env.ChatFrame1:AddMessage("private passed notice")
-equal(diag.addon.Diagnostics.addons.Bar.passed, 1)
-diag.stack("Interface/AddOns/Foo/Main.lua:1\nInterface/AddOns/Bar/Main.lua:2")
-diag.env.ChatFrame1:AddMessage("private ambiguous notice")
-equal(diag.addon.Diagnostics.reasons.ambiguous, 1)
-diag.stack(".../Foo/Abbreviated.lua:1")
-diag.env.ChatFrame1:AddMessage("private unknown notice")
-equal(diag.addon.Diagnostics.reasons.unknown, 1)
-diag.stack(nil, true)
-diag.env.ChatFrame1:AddMessage("private stack error")
-equal(diag.addon.Diagnostics.reasons.stackerror, 1)
-local calls = diag.stackCalls()
-diag.env.ChatFrame1:AddMessage("private player chat", 1, 1, 1, 1)
-equal(diag.stackCalls(), calls, "typed messages never attributed")
-equal(diag.addon.Diagnostics.reasons.typed, 1)
-local captured = diag.addon.Diagnostics.addons.Foo.hidden
-local reportStart = #diag.output
-diag.env.SlashCmdList.NOWELCOME("report")
-equal(diag.addon.Diagnostics.addons.Foo.hidden, captured, "self report bypasses capture")
-equal(diag.addon.reporting, false, "report bypass reset")
-for index = reportStart + 1, #diag.output do
-    equal(diag.output[index][1]:find("private", 1, true), nil, "reports exclude message text")
-    equal(diag.output[index][1]:find("Interface/", 1, true), nil, "reports exclude paths")
-end
-for index = reportStart + 1, #diag.output do print("DIAGNOSTIC FIXTURE: " .. diag.output[index][1]) end
-diag.env.SlashCmdList.NOWELCOME("debug off")
-equal(diag.env.NoWelcomeDB.debug, false, "debug off persists")
-diag.stack("Interface/AddOns/Foo/Main.lua:1")
-diag.env.ChatFrame1:AddMessage("private off notice")
-equal(diag.addon.Diagnostics.addons.Foo.hidden, captured, "off stops capture, keeps report")
-equal(#diag.timers, 1, "no diagnostic timers")
-equal(diag.addon.GetStatus().hooks, 2, "no diagnostic hooks")
-diag.event("PLAYER_ENTERING_WORLD")
-diag.timer(15)
-diag.timer(60)
-equal(diag.addon.GetStatus().reason, "startup-complete", "first stop reason stable")
-diag.env.SlashCmdList.NOWELCOME("status")
-local debugReload = boot({allowed = {}, debug = true})
-equal(debugReload.env.NoWelcomeDB.debug, true, "debug survives reload")
-equal(debugReload.addon.Diagnostics.size, 0, "stats do not persist")
-debugReload.env.GetTime = nil
-equal(debugReload.addon.GetStatus().elapsed, nil, "missing clock supported")
-for i = 1, 110 do debugReload.addon.Diagnostics.Record("Addon" .. i .. "|Hbad|h\n", false, "identified") end
-equal(debugReload.addon.Diagnostics.size, 100, "addon counter cardinality capped")
-equal(debugReload.addon.Diagnostics.omitted, 10, "overflow aggregate")
-local boundedStart = #debugReload.output
-debugReload.env.SlashCmdList.NOWELCOME("report")
-equal(#debugReload.output - boundedStart <= 61, true, "report output bounded")
-for index = boundedStart + 1, #debugReload.output do
-    equal(debugReload.output[index][1]:find("|", 1, true), nil, "addon labels remove chat escapes")
-    equal(debugReload.output[index][1]:find("\n", 1, true), nil, "addon labels remove controls")
-end
-local faulty = boot({allowed = {Foo = false}, debug = true})
-faulty.addon.Diagnostics.Record = function() error("instrumentation failure") end
-faulty.stack("Interface/AddOns/Foo/Main.lua:1")
-faulty.env.ChatFrame1:AddMessage("hidden despite diagnostics failure")
-equal(#faulty.output, 0, "capture failure cannot change suppression")
-faulty.stack("Interface/AddOns/Bar/Main.lua:1")
-faulty.env.ChatFrame1:AddMessage("passed despite diagnostics failure")
-equal(#faulty.output, 1, "capture failure cannot change forwarding")
-faulty.env.DEFAULT_CHAT_FRAME = { AddMessage = function() error("chat replacement failed") end }
-equal(faulty.env.SlashCmdList.NOWELCOME("report"), false, "report output failure contained")
-equal(faulty.addon.reporting, false, "report output failure resets bypass")
-faulty.env.DEFAULT_CHAT_FRAME = nil
-faulty.stack("Interface/AddOns/Foo/Main.lua:1")
-faulty.env.ChatFrame1:AddMessage("still hidden after reporting failure")
-equal(#faulty.output, 1, "filter remains active after report failure")
 local function chattyFixture(windows)
     local api, callbacks = {}, {}
-    local state = { API = api, callbacks = callbacks, failAdd = false, failWindows = false }
+    local state = { API = api, callbacks = callbacks, failAdd = false, failWindows = false, registrationCalls = 0 }
     api.GetWindowsAndTabs = function()
         if state.failWindows then error("API not ready") end
         return windows or {{"General", "Other"}}
     end
     api.AddFilter = function(callback, windowIndex, tabIndex)
         if state.failAdd then error("registration not ready") end
+        state.registrationCalls = state.registrationCalls + 1
         callbacks[windowIndex .. "_" .. tabIndex] = callback
     end
     return state
@@ -330,7 +250,6 @@ local chatty = chattyFixture()
 local adapted = boot({allowed = {Foo = false, Extra1 = false}}, false, chatty)
 local filter = chatty.callbacks["1_1"]
 equal(type(filter), "function", "Chatty public filter registered")
-equal(adapted.addon.Chattynator.GetStatus().filters, 2, "one filter per tab")
 local raw = addonRow("Foo")
 local native = adapted.env.ChatFrame1.AddMessage
 local accepted
@@ -345,7 +264,6 @@ equal(#adapted.output, 0, "native path suppresses original")
 equal(accepted, false, "Chatty posthook display independently filtered")
 equal(raw.text, "private addon text", "adapter does not mutate backing data")
 equal(chatty.callbacks["1_2"](raw), false, "same row filtered across tabs")
-equal(adapted.addon.Chattynator.GetStatus().hidden, 1, "unique rows not frame calls")
 equal(filter(addonRow("Foo", 999)), true, "prior session history preserved")
 equal(filter(addonRow("Bar")), true, "allowed addon passes")
 equal(filter(addonRow("Unknown")), true, "unknown source passes")
@@ -362,7 +280,6 @@ equal(filter({id = "l900001", timestamp = 1000}), true, "missing metadata passes
 -- Match installed Chattynator Display/Main.lua: every public callback gets a fresh CopyTable(data).
 local function rendererFilter(data) return filter(copyRow(data)) end
 for index = 1, 8 do equal(rendererFilter(raw), false, "cloned render rows retain one decision") end
-equal(adapted.addon.Chattynator.GetStatus().hidden, 1, "clones do not inflate unique hidden IDs")
 local collision = copyRow(raw)
 collision.timestamp = 1001
 equal(rendererFilter(collision), true, "same ID changed timestamp fails open")
@@ -384,9 +301,7 @@ for _, badTime in ipairs({0/0, math.huge, -math.huge}) do
     equal(rendererFilter(malformed), true, "nonfinite timestamp passes")
 end
 adapted.event("ADDON_LOADED", "Chattynator")
-equal(adapted.addon.Chattynator.GetStatus().filters, 2, "registration deduplicated")
 equal(#adapted.timers, 1, "adapter adds no timer")
-equal(adapted.addon.GetStatus().hooks, 2, "adapter adds no native hook")
 adapted.event("PLAYER_ENTERING_WORLD")
 adapted.timer(15)
 equal(filter(raw), false, "retained startup decision survives redraw after stop")
@@ -397,30 +312,24 @@ for _, row in ipairs({raw, copyRow(raw)}) do
     if rendererFilter(row) then exported[#exported + 1] = row.text end
 end
 equal(#exported, 0, "copy window cannot resurrect retained hidden IDs")
-equal(adapted.addon.Chattynator.GetStatus().hidden, 1, "post-stop clones remain deduplicated")
 equal(filter(addonRow("Foo")), true, "new post-startup row passes")
 raw.typeInfo.type = "SYSTEM"
 equal(rendererFilter(raw), true, "typed guard precedes retained ID decision")
 raw.typeInfo.type = "ADDON"
 local late = boot({allowed = {Foo = false}})
-equal(late.addon.Chattynator.GetStatus().registered, false, "absent optional addon untouched")
 local retry = chattyFixture()
 retry.failWindows = true
 late.env.Chattynator = retry
 late.event("ADDON_LOADED", "Chattynator")
-equal(late.addon.Chattynator.GetStatus().filters, 0, "unready enumeration retryable")
 retry.failWindows, retry.failAdd = false, true
 late.event("ADDON_LOADED", "Other")
-equal(late.addon.Chattynator.GetStatus().filters, 0, "failed AddFilter not marked registered")
 retry.failAdd = false
 late.event("PLAYER_ENTERING_WORLD")
-equal(late.addon.Chattynator.GetStatus().filters, 2, "first world entry retries readiness")
 local cappedApi = chattyFixture({{}})
 local manyTabs = {}
 for index = 1, 150 do manyTabs[index] = "Tab" .. index end
 cappedApi.API.GetWindowsAndTabs = function() return {manyTabs} end
 local capped = boot({allowed = {Foo = false}}, false, cappedApi)
-equal(capped.addon.Chattynator.GetStatus().filters, 128, "filter pairs capped")
 local cappedFilter = cappedApi.callbacks["1_1"]
 local weak = setmetatable({}, {__mode = "v"})
 do
@@ -430,10 +339,9 @@ do
 end
 collectgarbage("collect")
 equal(weak[1], nil, "scalar ID decisions do not retain raw rows or payload tables")
-for index = 1, 4095 do cappedFilter(addonRow("Foo")) end
-equal(capped.addon.Chattynator.GetStatus().hidden, 4096, "unique decision count capped")
+for index = 1, 4094 do cappedFilter(addonRow("Foo")) end
+equal(cappedFilter(addonRow("Foo")), false, "4096th unique decision still rejects")
 equal(cappedFilter(addonRow("Foo")), true, "decision overflow fails open")
-equal(capped.addon.Chattynator.GetStatus().overflow, 1)
 late.addon.Policy.IsAllowed = function() error("policy unavailable") end
 equal(retry.callbacks["1_1"](addonRow("Foo")), true, "adapter callback errors fail open")
 equal(P.IsReplaySource("Interface/AddOns/EnhanceQoLChatSocial/ChatIM/ChannelHistory.lua:2009"), true)
@@ -451,7 +359,6 @@ for _, path in ipairs({"Leatrix_Plus/Leatrix_Plus.lua:13735", "EnhanceQoLChatSoc
     replay.env.ChatFrame1:AddMessage("historical player chat or game MOTD")
 end
 equal(#replay.output, 3, "known replay/game sources preserved when muted")
-equal(replay.addon.Diagnostics.reasons.replayprotected, 3, "protected replay reason counted")
 for _, name in ipairs(protectedNames) do
     equal(replayChatty.callbacks["1_1"](addonRow(name)), true, "metadata-only protected chat source passes")
 end
@@ -478,94 +385,6 @@ forwarding.stack("Interface/AddOns/Foo/Core.lua:2")
 forwarding.env.ChatFrame1:AddMessage("allowed forwarded notice")
 equal(#forwarding.output, 1, "representative Prat forwarding preserves allowed output")
 equal(postprocessed, 1, "representative Basic postprocessor still executes")
-local offApi = chattyFixture()
-local offEval = boot({allowed = {Foo = false}}, false, offApi)
-equal(offApi.callbacks["1_1"](addonRow("Foo")), false, "debug off rejection unchanged")
-equal(#offEval.addon.Diagnostics.filterRows, 0, "default off records no filter evaluations")
-local evalApi = chattyFixture()
-local eval = boot({allowed = {Foo = false}, debug = true}, false, evalApi)
-local evaluate = evalApi.callbacks["1_1"]
-local evalRow = addonRow("Foo")
-equal(evaluate(evalRow), false, "debug on rejection unchanged")
-equal(evaluate(copyRow(evalRow)), false, "debug on retained rejection unchanged")
-equal(eval.addon.Diagnostics.filterRows[1].reason, "newhidden")
-equal(eval.addon.Diagnostics.filterRows[1].result, "reject", "established rejected result recorded")
-equal(eval.addon.Diagnostics.filterRows[2].reason, "retained")
-local ace = addonRow("/aceconsole")
-equal(evaluate(ace), true, "shared Ace source remains allowed")
-local system = addonRow("Foo", 1000, "SYSTEM")
-equal(evaluate(system), true, "SYSTEM remains allowed")
-local unknown = addonRow("C:/private|Hbad\nsecret-payload")
-equal(evaluate(unknown), true, "unknown source remains allowed")
-equal(eval.addon.Diagnostics.filterRows[3].source, "/aceconsole", "special source category")
-equal(eval.addon.Diagnostics.filterRows[3].reason, "source-special")
-equal(eval.addon.Diagnostics.filterRows[3].result, "accept", "established accepted result recorded")
-equal(eval.addon.Diagnostics.filterRows[4].kind, "SYSTEM", "SYSTEM type category")
-equal(eval.addon.Diagnostics.filterRows[4].reason, "metadata")
-equal(eval.addon.Diagnostics.filterRows[5].source, "unknown", "unknown source string not retained")
-equal(eval.addon.Diagnostics.filterRows[1].source, "Foo", "exact installed source category")
-equal(eval.addon.Diagnostics.filterRows[1].id, "transient", "only ID category retained")
-equal(eval.addon.Diagnostics.filterRows[1].time, "current")
-local beforeReport = #eval.addon.Diagnostics.filterRows
-eval.env.DEFAULT_CHAT_FRAME = {AddMessage = function() evaluate(addonRow("/aceconsole")) end}
-eval.env.SlashCmdList.NOWELCOME("report")
-equal(#eval.addon.Diagnostics.filterRows, beforeReport, "own report produces no filter evaluation rows")
-equal(eval.addon.Diagnostics.filterRows[3].count, 1, "own report does not increment existing evaluation count")
-eval.env.DEFAULT_CHAT_FRAME = nil
-local savedRecord = eval.addon.Diagnostics.RecordFilter
-eval.addon.Diagnostics.RecordFilter = function() error("diagnostic write failed") end
-equal(evaluate(addonRow("Foo")), false, "instrumentation error cannot change rejection")
-equal(evaluate(addonRow("Bar")), true, "instrumentation error cannot change acceptance")
-eval.addon.Diagnostics.RecordFilter = savedRecord
-local originalPolicy = eval.addon.Policy.IsAllowed
-eval.addon.Policy.IsAllowed = function() error("policy failed") end
-equal(evaluate(addonRow("Foo")), true, "filter error still fails open")
-equal(eval.addon.Diagnostics.filterRows[#eval.addon.Diagnostics.filterRows].reason, "error", "filter error reason captured")
-eval.addon.Policy.IsAllowed = originalPolicy
-local reasonOutput = #eval.output
-eval.env.SlashCmdList.NOWELCOME("report")
-for index = reasonOutput + 1, #eval.output do
-    local line = eval.output[index][1]
-    equal(line:find("secret-payload", 1, true), nil, "unknown source contents never printed")
-    equal(line:find("C:/private", 1, true), nil, "unknown path never printed")
-    if line:find("eval=", 1, true) then print("FILTER DIAGNOSTIC FIXTURE: " .. line) end
-end
-local savedNative = eval.env.ChatFrame1.AddMessage
-eval.addon.Diagnostics.filterRows[3].count = 1000000000
-evaluate(ace)
-equal(eval.addon.Diagnostics.filterRows[3].count, 1000000000, "evaluation counters saturate at bound")
-eval.env.ChatFrame1.AddMessage = function(self, ...) return savedNative(self, ...) end
-equal(eval.addon.GetStatus().owned, 1, "current native ownership count")
-equal(eval.addon.GetStatus().replaced, 1, "current native replacement count")
-eval.event("PLAYER_ENTERING_WORLD")
-eval.timer(15)
-local stoppedRows = #eval.addon.Diagnostics.filterRows
-evaluate(addonRow("Foo"))
-equal(#eval.addon.Diagnostics.filterRows, stoppedRows, "no evaluation rows after startup")
-equal(eval.addon.GetStatus().owned, 2, "first world reconciliation restores outer ownership before stop")
-equal(eval.addon.GetStatus().replaced, 0, "stop preserves reconciled replacement snapshot")
-eval.timer(60)
-equal(eval.addon.GetStatus().owned, 2, "fallback preserves first owned snapshot")
-equal(eval.addon.GetStatus().replaced, 0, "fallback preserves first replaced snapshot")
-equal(eval.addon.Build, "0.1.0-alpha.11", "status build identifies test artifact")
-local boundApi = chattyFixture()
-local boundedEval = boot({debug = true}, false, boundApi)
-local boundFilter = boundApi.callbacks["1_1"]
-for _, entry in ipairs(boundedEval.addon.ListAddons()) do
-    boundFilter(addonRow(entry.folder))
-    boundFilter(addonRow(entry.folder, 1000, "SYSTEM"))
-end
-equal(#boundedEval.addon.Diagnostics.filterRows, 32, "filter evaluation row cardinality capped")
-equal(boundedEval.addon.Diagnostics.filterOverflow > 0, true, "excess evaluation categories counted")
-local outputStart = #boundedEval.output
-boundedEval.env.SlashCmdList.NOWELCOME("report")
-equal(#boundedEval.output - outputStart <= 61, true, "full filter report remains bounded")
-for index = outputStart + 1, #boundedEval.output do
-    local line = boundedEval.output[index][1]
-    equal(line:find("private", 1, true), nil, "report contains no chat text")
-    equal(line:find("secret-payload", 1, true), nil, "report contains no unknown source contents")
-    equal(line:find("|", 1, true), nil, "report strips chat escape syntax")
-end
 local printers = {Host = true, ZSBT = true, Other = true}
 local printerPath = "Interface/AddOns/Host/Libs/AceConsole-3.0/AceConsole-3.0.lua:33"
 local producerPath = "Interface/AddOns/ZSBT/Core/Init.lua:2034"
@@ -596,19 +415,15 @@ guard.env.ChatFrame1:AddMessage("muted before reconcile")
 equal(posthookCalls, 1, "late secure posthook runs despite initial inner rejection")
 equal(#guard.output, 0)
 guard.event("ADDON_LOADED", "Chattynator")
-equal(guard.addon.GetStatus().rebinds, 1, "late replacement reconciled on existing addon event")
 local outerGuard = guard.env.ChatFrame1.AddMessage
 guard.env.ChatFrame1:AddMessage("muted after reconcile")
 equal(posthookCalls, 1, "new outer rejection prevents foreign posthook entirely")
-equal(guard.addon.Diagnostics.addons.Foo.hidden, 2, "one native diagnostic decision per call")
 guard.event("ADDON_LOADED", "AnotherAddon")
 equal(guard.env.ChatFrame1.AddMessage, outerGuard, "unchanged outer owner is not wrapped again")
-equal(guard.addon.GetStatus().rebinds, 1)
 guard.stack("Interface/AddOns/Bar/Main.lua:1")
 local stackBefore = guard.stackCalls()
 local forwarded = pack(guard.env.ChatFrame1:AddMessage("allowed", nil, .2, nil, nil, nil, nil, "extra", nil))
 equal(guard.stackCalls() - stackBefore, 1, "older generations skip debugstack")
-equal(guard.addon.Diagnostics.addons.Bar.passed, 1, "older generations do not double count allowed calls")
 equal(forwarded.n, 3, "outer chain return arity")
 equal(forwarded[1], "forwarded")
 equal(forwarded[2], nil)
@@ -618,10 +433,8 @@ equal(guard.output[1][8], "extra")
 stackBefore = guard.stackCalls()
 guard.env.ChatFrame1:AddMessage("typed player chat", 1, 1, 1, 1)
 equal(guard.stackCalls(), stackBefore, "typed chain never attributed")
-equal(guard.addon.Diagnostics.reasons.typed, 1, "typed only counted by current guard")
 guard.stack("Interface/AddOns/Leatrix_Plus/Leatrix_Plus.lua:13735")
 guard.env.ChatFrame1:AddMessage("protected history")
-equal(guard.addon.Diagnostics.reasons.replayprotected, 1, "outer guard preserves replay safety")
 guard.event("PLAYER_ENTERING_WORLD")
 equal(#guard.timers, 2, "reconciliation adds no timer")
 guard.timer(15)
@@ -634,26 +447,31 @@ local firstInner = firstWorld.env.ChatFrame1.AddMessage
 local firstForeign = function(self, ...) return firstInner(self, ...) end
 firstWorld.env.ChatFrame1.AddMessage = firstForeign
 firstWorld.event("PLAYER_ENTERING_WORLD")
-equal(firstWorld.addon.GetStatus().rebinds, 1, "first world entry retries native ownership")
+equal(firstWorld.env.ChatFrame1.AddMessage == firstForeign, false, "first world entry installs outer guard over foreign owner")
 local newest = function() return "newest" end
 firstWorld.env.ChatFrame1.AddMessage = newest
 firstWorld.timer(15)
 equal(firstWorld.env.ChatFrame1.AddMessage, newest, "stop never overwrites newer foreign owner")
+local capForeign
 local capGuard = boot({allowed = {Foo = false}, debug = true})
 for index = 1, 32 do
     local previous = capGuard.env.ChatFrame1.AddMessage
     capGuard.env.ChatFrame1.AddMessage = function(self, ...) return previous(self, ...) end
+    capForeign = capGuard.env.ChatFrame1.AddMessage
     capGuard.event("ADDON_LOADED", "Foreign" .. index)
+    if index == 31 then
+        equal(capGuard.env.ChatFrame1.AddMessage == capForeign, false, "generation32 still installs its outer guard")
+        capGuard.stack("Interface/AddOns/Foo/Main.lua:1")
+        capGuard.env.ChatFrame1:AddMessage("last permitted generation")
+        equal(#capGuard.output, 0, "generation32 still suppresses muted output")
+    end
 end
-equal(capGuard.addon.GetStatus().rebinds, 31, "32 generations include initial guard")
-equal(capGuard.addon.GetStatus().cappedFrames, 1, "generation cap reported once per frame")
 capGuard.stack("Interface/AddOns/Foo/Main.lua:1")
 stackBefore = capGuard.stackCalls()
 capGuard.env.ChatFrame1:AddMessage("cap fails open")
 equal(#capGuard.output, 1, "cap disables all existing frame guard generations")
 equal(capGuard.stackCalls(), stackBefore, "capped old generations do not attribute")
 capGuard.event("ADDON_LOADED", "AfterCap")
-equal(capGuard.addon.GetStatus().cappedFrames, 1, "cap diagnostic remains bounded")
 local combatGuard = boot({allowed = {Foo = false}})
 local combatInner = combatGuard.env.ChatFrame1.AddMessage
 local combatForeign = function(self, ...) return combatInner(self, ...) end
@@ -661,260 +479,116 @@ combatGuard.env.ChatFrame1.AddMessage = combatForeign
 combatGuard.env.InCombatLockdown = function() return true end
 combatGuard.event("ADDON_LOADED", "LateInCombat")
 equal(combatGuard.env.ChatFrame1.AddMessage, combatForeign, "no wrapper edits in combat")
-equal(combatGuard.addon.GetStatus().rebinds, 0, "combat blocks reconciliation")
 combatGuard.event("PLAYER_REGEN_DISABLED")
 equal(combatGuard.env.ChatFrame1.AddMessage, combatForeign, "combat stop preserves foreign current method")
-local sourceOne, reasonOne, pairOne = P.Source("Interface/AddOns/Foo/Main.lua:1\nInterface/AddOns/Bar/Main.lua:2", installed, "!NoWelcome")
-equal(sourceOne, nil, "ambiguous first return unchanged")
-equal(reasonOne, "ambiguous", "ambiguous second return unchanged")
-equal(pairOne[1], "Foo", "pair only contains validated producer folders")
-equal(pairOne[2], "Bar")
-local _, _, unknownPair = P.Source("Interface/AddOns/Unknown/Main.lua:1\nInterface/AddOns/Foo/Main.lua:2", installed, "!NoWelcome")
-equal(unknownPair, nil, "uninstalled source returns no pair")
-local _, _, invalidPair = P.Source(false, installed, "!NoWelcome")
-equal(invalidPair, nil, "invalid stack returns no pair")
-local _, _, absentPair = P.Source("no addon paths", installed, "!NoWelcome")
-equal(absentPair, nil, "unknown stack returns no pair")
-local pairs = boot({allowed = {Foo = false, Bar = false}, debug = true})
-local function ambiguousCall(first, second)
-    pairs.stack("Interface/AddOns/" .. first .. "/Main.lua:1\nInterface/AddOns/" .. second .. "/Other.lua:2")
-    pairs.env.ChatFrame1:AddMessage("private ambiguous notice")
-end
-ambiguousCall("Foo", "Bar")
-ambiguousCall("Bar", "Foo")
-equal(#pairs.output, 2, "pair diagnostics do not alter ambiguous pass-through")
-equal(#pairs.addon.Diagnostics.ambiguityPairs, 1, "reversed pair deduplicates")
-equal(pairs.addon.Diagnostics.ambiguityPairs[1].label, "Bar+Foo", "pair labels canonicalized")
-equal(pairs.addon.Diagnostics.ambiguityPairs[1].count, 2)
-pairs.addon.Diagnostics.ambiguityPairs[1].count = 1000000000
-ambiguousCall("Foo", "Bar")
-equal(pairs.addon.Diagnostics.ambiguityPairs[1].count, 1000000000, "pair count saturates")
-for index = 1, 9 do ambiguousCall("Foo", "Extra" .. index) end
-equal(#pairs.addon.Diagnostics.ambiguityPairs, 8, "pair cardinality capped")
-equal(pairs.addon.Diagnostics.ambiguityOverflow, 2, "excess distinct pairs counted")
-pairs.addon.Diagnostics.ambiguityOverflow = 1000000000
-ambiguousCall("Foo", "Extra9")
-equal(pairs.addon.Diagnostics.ambiguityOverflow, 1000000000, "pair overflow saturates")
-pairs.addon.Diagnostics.RecordAmbiguity = function() error("diagnostic failure") end
-local beforePairError = #pairs.output
-ambiguousCall("Foo", "Bar")
-equal(#pairs.output, beforePairError + 1, "pair diagnostic failure cannot alter forwarding")
-local pairOff = boot({allowed = {Foo = false, Bar = false}})
-pairOff.stack("Interface/AddOns/Foo/Main.lua:1\nInterface/AddOns/Bar/Main.lua:2")
-pairOff.env.ChatFrame1:AddMessage("debug off ambiguous")
-equal(#pairOff.addon.Diagnostics.ambiguityPairs, 0, "debug off captures no pairs")
-local pairGate = boot({debug = true})
-pairGate.stack("Interface/AddOns/Foo/Main.lua:1\nInterface/AddOns/Bar/Main.lua:2")
-pairGate.addon.reporting = true
-pairGate.env.ChatFrame1:AddMessage("self report ambiguous")
-pairGate.addon.reporting = false
-equal(#pairGate.addon.Diagnostics.ambiguityPairs, 0, "self reports capture no pairs")
-pairGate.event("PLAYER_ENTERING_WORLD")
-pairGate.timer(15)
-pairGate.env.ChatFrame1:AddMessage("post-window ambiguous")
-equal(#pairGate.addon.Diagnostics.ambiguityPairs, 0, "stopped window captures no pairs")
-local sanitizedFolder = "Long|HFolder\n" .. string.rep("x", 80)
-local pairSanitize = boot({debug = true}, false, nil, {sanitizedFolder})
-pairSanitize.addon.Diagnostics.RecordAmbiguity(sanitizedFolder, "Foo")
-local safePair = pairSanitize.addon.Diagnostics.ambiguityPairs[1].label
-equal(safePair:find("|", 1, true), nil, "pair label strips chat escapes")
-equal(safePair:find("\n", 1, true), nil, "pair label strips controls")
-equal(#safePair <= 129, true, "pair labels bounded to64 per folder")
 local loadInstalled = {Attune = true, ["+Wowhead_Looter"] = true, Other = true}
 local childPrint = "Interface/AddOns/Attune/Attune.lua:1394"
 local parentLoader = "Interface/AddOns/+Wowhead_Looter/Wowhead_Looter.lua:7401"
 for _, nativeLine in ipairs({"[C]: in function 'LoadAddOn'", '[C]: in function "LoadAddOn"',
     "[C]: in function 'C_AddOns.LoadAddOn'", '  [C]:  in function "C_AddOns.LoadAddOn"  '}) do
-    local producer, reason, pair, matched = P.Source(childPrint .. "\r\n" .. nativeLine .. "\r\n" .. parentLoader, loadInstalled, "!NoWelcome")
+    local producer, reason = P.Source(childPrint .. "\r\n" .. nativeLine .. "\r\n" .. parentLoader, loadInstalled, "!NoWelcome")
     equal(producer, "Attune", "native load boundary separates nested addon producer")
     equal(reason, "identified")
-    equal(pair, nil)
-    equal(matched, true)
 end
 for _, nonBoundary in ipairs({"[C]: in function 'pcall'", "[C]: in function 'securecall'", "[C]: in function 'LoadAddOnExtra'",
     "[C]: in function 'MyLoadAddOn'", "[C]: in function LoadAddOn", "[C]: in function 'LoadAddOn\"",
     "prefix [C]: in function 'LoadAddOn'", "[C]: in function 'LoadAddOn' suffix",
     "Interface/AddOns/Other/LoadAddOn.lua:1: in function 'LoadAddOn'", "Other.lua:1: in function 'C_AddOns.LoadAddOn'"}) do
-    local producer, reason, pair, matched = P.Source(childPrint .. "\n" .. nonBoundary .. "\n" .. parentLoader, loadInstalled, "!NoWelcome")
+    local producer, reason = P.Source(childPrint .. "\n" .. nonBoundary .. "\n" .. parentLoader, loadInstalled, "!NoWelcome")
     equal(producer, nil, "unrecognized loader text preserves fail-open ambiguity")
     equal(reason, "ambiguous")
-    equal(type(pair), "table", "existing diagnostic pair retained")
-    equal(matched, false)
 end
 local nativeLoad = "[C]: in function 'LoadAddOn'"
 local sdkOnly = "Interface/AddOns/Other/Libs/AceAddon-3.0/AceAddon-3.0.lua:497"
-local producer, reason, pair, matched = P.Source(sdkOnly .. "\n" .. nativeLoad .. "\n" .. parentLoader, loadInstalled, "!NoWelcome")
+local producer, reason = P.Source(sdkOnly .. "\n" .. nativeLoad .. "\n" .. parentLoader, loadInstalled, "!NoWelcome")
 equal(producer, nil, "SDK-only above boundary has no producer")
 equal(reason, "unknown")
-equal(pair, nil)
-equal(matched, true)
-producer, reason, pair, matched = P.Source(childPrint .. "\nInterface/AddOns/Other/Main.lua:1\n" .. nativeLoad .. "\n" .. parentLoader, loadInstalled, "!NoWelcome")
+producer, reason = P.Source(childPrint .. "\nInterface/AddOns/Other/Main.lua:1\n" .. nativeLoad .. "\n" .. parentLoader, loadInstalled, "!NoWelcome")
 equal(producer, nil, "two actual producers above boundary remain ambiguous")
 equal(reason, "ambiguous")
-equal(pair[1], "Attune")
-equal(pair[2], "Other")
-equal(matched, true)
-producer, reason, pair, matched = P.Source(nativeLoad .. "\n" .. childPrint, loadInstalled, "!NoWelcome")
+producer, reason = P.Source(nativeLoad .. "\n" .. childPrint, loadInstalled, "!NoWelcome")
 equal(producer, nil, "producer only below boundary not attributed")
 equal(reason, "unknown")
-equal(matched, true)
-producer, reason, pair, matched = P.Source("Interface/AddOns/Uninstalled/Main.lua:1\n" .. nativeLoad .. "\n" .. childPrint, loadInstalled, "!NoWelcome")
+producer, reason = P.Source("Interface/AddOns/Uninstalled/Main.lua:1\n" .. nativeLoad .. "\n" .. childPrint, loadInstalled, "!NoWelcome")
 equal(producer, nil, "uninstalled producer above boundary still fails open")
 equal(reason, "uninstalled")
-equal(pair, nil)
-equal(matched, true)
-local nested = boot({allowed = {Attune = false}, debug = true}, false, nil, {"Attune", "+Wowhead_Looter"})
-nested.stack(childPrint .. "\n" .. sdkOnly .. "\n" .. nativeLoad .. "\n" .. parentLoader)
-nested.event("ADDON_LOADED", "Wowhead_CharacterExport")
-nested.env.ChatFrame1:AddMessage("private nested Attune welcome")
-equal(#nested.output, 0, "nested addon-load event trace attributes actual child producer")
-equal(nested.addon.Diagnostics.nativeLoadBoundaries, 1, "matched native-call counter")
-nested.addon.Diagnostics.nativeLoadBoundaries = 1000000000
-nested.env.ChatFrame1:AddMessage("private nested notice")
-equal(nested.addon.Diagnostics.nativeLoadBoundaries, 1000000000, "boundary count saturates")
-nested.addon.Diagnostics.RecordBoundary = function() error("diagnostic failed") end
-nested.env.ChatFrame1:AddMessage("private nested notice")
-equal(#nested.output, 0, "boundary diagnostic failure does not alter mute result")
-local boundaryOff = boot({allowed = {Attune = false}}, false, nil, {"Attune"})
-boundaryOff.stack(childPrint .. "\n" .. nativeLoad .. "\n" .. parentLoader)
-boundaryOff.env.ChatFrame1:AddMessage("debug off nested notice")
-equal(boundaryOff.addon.Diagnostics.nativeLoadBoundaries, 0, "debug-off boundary capture absent")
-local boundaryGate = boot({debug = true}, false, nil, {"Attune"})
-boundaryGate.stack(childPrint .. "\n" .. nativeLoad .. "\n" .. parentLoader)
-boundaryGate.addon.reporting = true
-boundaryGate.env.ChatFrame1:AddMessage("report nested")
-boundaryGate.addon.reporting = false
-equal(boundaryGate.addon.Diagnostics.nativeLoadBoundaries, 0, "self report boundary capture absent")
-boundaryGate.event("PLAYER_ENTERING_WORLD")
-boundaryGate.timer(15)
-boundaryGate.env.ChatFrame1:AddMessage("post window nested")
-equal(boundaryGate.addon.Diagnostics.nativeLoadBoundaries, 0, "post-window boundary capture absent")
-local ordered = boot({debug = true, allowed = {Attune = false}, untouched = 17}, false, nil, {"Attune", "+Wowhead_Looter"})
-local orderedStack = table.concat({"Interface/AddOns/!NoWelcome/Host.lua:1", "Interface/AddOns/Blizzard_ChatFrameBase/Frame.lua:2",
-    "Interface/AddOns/Uninstalled/Libs/AceConsole-3.0/AceConsole-3.0.lua:33", childPrint, "[C]: in function 'pcall'",
-    "Interface/AddOns/Uninstalled/Libs/AceAddon-3.0/AceAddon-3.0.lua:497", parentLoader, nativeLoad,
-    "Interface/AddOns/Foo/PrivateFilename.lua:99", "[C]: in function 'xpcall'", '[C]: in function "securecallfunction"',
-    "[C]: in function 'securecall'", "[C]: in function 'PrivateNativeFunction'",
-    "Interface/AddOns/PrivateCharacterName/PrivateFilename.lua:27", "private message text and arguments"}, "\n")
-ordered.stack(orderedStack)
-local callsBeforeOrder = ordered.stackCalls()
-ordered.env.ChatFrame1:AddMessage("private ambiguous notice")
-equal(ordered.stackCalls() - callsBeforeOrder, 1, "ordered diagnostics reuse existing stack")
-equal(#ordered.output, 1, "ordered diagnostics do not change fail-open decision")
-local trace = ordered.addon.Diagnostics.ambiguousOrder
-equal(table.concat(trace.tokens, ","), "SELF,BLIZZARD,SDK_CONSOLE,P1,C_PCALL,SDK_ADDON,P2,C_LOAD_ADDON,OTHER:Foo,C_XPCALL,C_SECURECALL,C_SECURECALL,C_OTHER,OTHER,OTHER", "ordered tokens scan before and after loader boundary")
-equal(trace.label, "P1:Attune+P2:Wowhead_Looter")
-equal(trace.truncated, false)
-ordered.stack(parentLoader .. "\n" .. childPrint)
-ordered.env.ChatFrame1:AddMessage("second private ambiguous notice")
-equal(ordered.addon.Diagnostics.ambiguousOrder, trace, "only first qualifying trace captured")
-equal(ordered.env.NoWelcomeDB.untouched, 17, "diagnostics preserve unrelated saved fields")
-equal(ordered.env.NoWelcomeDB.allowed.Attune, false, "diagnostics preserve checkbox choices")
-local firstOrderedOutput = #ordered.output
-ordered.env.SlashCmdList.NOWELCOME("report")
-local sawOrder = false
-for index = firstOrderedOutput + 1, #ordered.output do
-    local line = ordered.output[index][1]
-    if line:find("ambiguity-order-pair=", 1, true) then
-        sawOrder = true
-        equal(#line <= 1536, true, "ordered report output capped")
-        equal(line:find("Private", 1, true), nil, "ordered report excludes private unknown names")
-        equal(line:find(".lua", 1, true), nil, "ordered report excludes filenames")
-        equal(line:find("private message", 1, true), nil, "ordered report excludes text")
-        print("ORDER DIAGNOSTIC FIXTURE: " .. line)
-    end
-end
-equal(sawOrder, true, "ordered trace included in report")
-local reversedOrder = boot({debug = true}, false, nil, {"Attune", "+Wowhead_Looter"})
-reversedOrder.stack(parentLoader .. "\n" .. childPrint)
-reversedOrder.env.ChatFrame1:AddMessage("private reversed notice")
-equal(reversedOrder.addon.Diagnostics.ambiguousOrder.label, "P1:Wowhead_Looter+P2:Attune", "P1/P2 follow actual first-producer ordering")
-equal(table.concat(reversedOrder.addon.Diagnostics.ambiguousOrder.tokens, ","), "P1,P2")
-local orderOff = boot()
-orderOff.stack("Interface/AddOns/Foo/Main.lua:1\nInterface/AddOns/Bar/Main.lua:2")
-orderOff.env.ChatFrame1:AddMessage("off")
-equal(orderOff.addon.Diagnostics.ambiguousOrder, nil, "debug off captures no ordered trace")
-local orderGate = boot({debug = true})
-orderGate.stack("Interface/AddOns/Foo/Main.lua:1\nInterface/AddOns/Bar/Main.lua:2")
-orderGate.addon.reporting = true
-orderGate.env.ChatFrame1:AddMessage("report")
-orderGate.addon.reporting = false
-equal(orderGate.addon.Diagnostics.ambiguousOrder, nil, "report capture gate")
-orderGate.event("PLAYER_ENTERING_WORLD")
-orderGate.timer(15)
-orderGate.env.ChatFrame1:AddMessage("after stop")
-equal(orderGate.addon.Diagnostics.ambiguousOrder, nil, "stopped capture gate")
-local orderCap = boot({debug = true})
-orderCap.stack("Interface/AddOns/Foo/Main.lua:1\nInterface/AddOns/Bar/Main.lua:2\n" .. string.rep("[C]: in function 'pcall'\n", 30))
-orderCap.env.ChatFrame1:AddMessage("cap")
-equal(#orderCap.addon.Diagnostics.ambiguousOrder.tokens, 24, "ordered token count bounded")
-equal(orderCap.addon.Diagnostics.ambiguousOrder.truncated, true)
-local longKnown = string.rep("x", 64)
-local lengthCap = boot({debug = true}, false, nil, {longKnown})
-lengthCap.stack("Interface/AddOns/Foo/Main.lua:1\nInterface/AddOns/Bar/Main.lua:2\n" .. string.rep("Interface/AddOns/" .. longKnown .. "/Private.lua:1\n", 30))
-lengthCap.env.ChatFrame1:AddMessage("length cap")
-local lengthTrace = lengthCap.addon.Diagnostics.ambiguousOrder
-equal(lengthTrace.truncated, true)
-equal(#("NoWelcome: ambiguity-order-pair=" .. lengthTrace.label .. " tokens=" .. table.concat(lengthTrace.tokens, ",") .. " truncated=true") <= 1536, true, "long known folder labels obey output cap")
-local brokenOrder = boot({debug = true})
-brokenOrder.addon.Diagnostics.RecordAmbiguousOrder = function() error("diagnostic failed") end
-brokenOrder.stack("Interface/AddOns/Foo/Main.lua:1\nInterface/AddOns/Bar/Main.lua:2")
-brokenOrder.env.ChatFrame1:AddMessage("diagnostic failure")
-equal(#brokenOrder.output, 1, "ordered diagnostic failure leaves fail-open forwarding unchanged")
 local activationInstalled = {Attune = true, SDKHost = true, Other = true, ["+Wowhead_Looter"] = true}
 local activationPrefix = "Interface/AddOns/SDKHost/Libs/AceAddon-3.0/AceAddon-3.0.lua:523: in function "
 for _, namedContext in ipairs({"'EnableAddon'", '"EnableAddon"', "'InitializeAddon'", '"InitializeAddon"'}) do
-    local source, reason, pair, nativeMatched, activation = P.Source(childPrint .. "\n" .. activationPrefix .. namedContext .. "\n" .. parentLoader, activationInstalled, "!NoWelcome")
+    local source, reason = P.Source(childPrint .. "\n" .. activationPrefix .. namedContext .. "\n" .. parentLoader, activationInstalled, "!NoWelcome")
     equal(source, "Attune", "named SDK activation ends ancestral attribution")
     equal(reason, "identified")
-    equal(pair, nil)
-    equal(nativeMatched, false, "native boundary flag contract unchanged")
-    equal(activation, namedContext:sub(2, -2))
 end
 local namedEnable = activationPrefix .. "'EnableAddon'"
-local source, reason, pair, nativeMatched, activation = P.Source(sdkOnly .. "\n" .. namedEnable .. "\n" .. parentLoader, activationInstalled, "!NoWelcome")
+local source, reason = P.Source(sdkOnly .. "\n" .. namedEnable .. "\n" .. parentLoader, activationInstalled, "!NoWelcome")
 equal(source, nil, "SDK-only frames above activation stay unknown")
 equal(reason, "unknown")
-equal(activation, "EnableAddon")
-source, reason, pair, nativeMatched, activation = P.Source(childPrint .. "\nInterface/AddOns/Other/Main.lua:1\n" .. namedEnable .. "\n" .. parentLoader, activationInstalled, "!NoWelcome")
+source, reason = P.Source(childPrint .. "\nInterface/AddOns/Other/Main.lua:1\n" .. namedEnable .. "\n" .. parentLoader, activationInstalled, "!NoWelcome")
 equal(source, nil)
 equal(reason, "ambiguous", "two actual producers above activation remain ambiguous")
-equal(pair[1], "Attune")
-equal(pair[2], "Other")
-equal(activation, "EnableAddon")
-source, reason, pair, nativeMatched, activation = P.Source(namedEnable .. "\n" .. childPrint, activationInstalled, "!NoWelcome")
+source, reason = P.Source(namedEnable .. "\n" .. childPrint, activationInstalled, "!NoWelcome")
 equal(source, nil, "producer below SDK activation ignored")
 equal(reason, "unknown")
 for _, nearContext in ipairs({"'safecall'", "'OnEvent'", "'EnableAddonExtra'", "'AceAddon.EnableAddon'", "'initializeAddon'", "EnableAddon", "'EnableAddon\"", "'EnableAddon' suffix", "<anonymous:516>"}) do
-    local actual, why, _, _, sdkMatch = P.Source(childPrint .. "\n" .. activationPrefix .. nearContext .. "\n" .. parentLoader, activationInstalled, "!NoWelcome")
+    local actual, why = P.Source(childPrint .. "\n" .. activationPrefix .. nearContext .. "\n" .. parentLoader, activationInstalled, "!NoWelcome")
     equal(actual, nil)
     equal(why, "ambiguous", "noncanonical SDK context does not terminate scan")
-    equal(sdkMatch, nil)
 end
 for _, nearPath in ipairs({"Other/AceAddon-3.0/AceAddon-3.0.lua", "Libs/AceAddon-3.0/AceAddon-3.0.luaExtra", "Libs/Other/Other.lua"}) do
-    local actual, why, _, _, sdkMatch = P.Source(childPrint .. "\nInterface/AddOns/SDKHost/" .. nearPath .. ":523: in function 'EnableAddon'\n" .. parentLoader, activationInstalled, "!NoWelcome")
+    local actual, why = P.Source(childPrint .. "\nInterface/AddOns/SDKHost/" .. nearPath .. ":523: in function 'EnableAddon'\n" .. parentLoader, activationInstalled, "!NoWelcome")
     equal(actual, nil)
     equal(why, "ambiguous", "near-match SDK file not a boundary")
-    equal(sdkMatch, nil)
 end
-source, reason, pair, nativeMatched, activation = P.Source(childPrint .. "\nInterface/AddOns/Uninstalled/Libs/AceAddon-3.0/AceAddon-3.0.lua:523: in function 'EnableAddon'\n" .. parentLoader, activationInstalled, "!NoWelcome")
+source, reason = P.Source(childPrint .. "\nInterface/AddOns/Uninstalled/Libs/AceAddon-3.0/AceAddon-3.0.lua:523: in function 'EnableAddon'\n" .. parentLoader, activationInstalled, "!NoWelcome")
 equal(source, nil)
 equal(reason, "ambiguous", "unknown SDK host cannot establish boundary")
-equal(activation, nil)
-source, reason, pair, nativeMatched, activation = P.Source(childPrint .. "\r\nInterface\\AddOns\\SDKHost\\LIBS\\AceAddon-3.0\\AceAddon-3.0.lua:494: in function \"InitializeAddon\"\r\n" .. parentLoader, activationInstalled, "!NoWelcome")
+source, reason = P.Source(childPrint .. "\r\nInterface\\AddOns\\SDKHost\\LIBS\\AceAddon-3.0\\AceAddon-3.0.lua:494: in function \"InitializeAddon\"\r\n" .. parentLoader, activationInstalled, "!NoWelcome")
 equal(source, "Attune", "activation path separators/Libs case normalize")
-equal(activation, "InitializeAddon")
-local activating = boot({debug = true, allowed = {Attune = false}}, false, nil, {"Attune", "SDKHost", "+Wowhead_Looter"})
-activating.stack(childPrint .. "\n" .. namedEnable .. "\n" .. parentLoader)
-activating.env.ChatFrame1:AddMessage("private callback-owned welcome")
-equal(#activating.output, 0, "SDK callback-owned muted notice suppressed")
-equal(activating.addon.Diagnostics.sdkEnableBoundaries, 1, "SDK match counted separately")
-equal(activating.addon.Diagnostics.nativeLoadBoundaries, 0, "SDK match does not inflate native-load counter")
-activating.addon.Diagnostics.RecordActivation = function() error("diagnostic failed") end
-activating.env.ChatFrame1:AddMessage("private callback-owned welcome")
-equal(#activating.output, 0, "SDK diagnostics cannot alter suppression")
-local orderActivation = boot({debug = true}, false, nil, {"SDKHost"})
-orderActivation.stack("Interface/AddOns/Foo/Main.lua:1\nInterface/AddOns/Bar/Main.lua:2\n" .. namedEnable)
-orderActivation.env.ChatFrame1:AddMessage("ambiguous SDK callback")
-equal(orderActivation.addon.Diagnostics.ambiguousOrder.tokens[3], "SDK_ENABLE", "diagnostic token reuses exact activation matcher")
-print("PASS: " .. checks .. " assertions (Lua " .. _VERSION .. "); mock APIs only")
+
+local function countKeys(value)
+    local count = 0
+    for _ in pairs(value) do count = count + 1 end
+    return count
+end
+equal(countKeys(chatty.callbacks), 2, "one public filter per tab")
+equal(chatty.registrationCalls, 2, "repeated lifecycle events do not duplicate registration")
+equal(countKeys(retry.callbacks), 2, "readiness retries eventually register both tabs")
+equal(countKeys(cappedApi.callbacks), 128, "public filter registration cap preserved")
+equal(capGuard.env.ChatFrame1.AddMessage, capForeign, "generation32 cap leaves latest foreign owner untouched")
+equal(firstWorld.env.ChatFrame1.AddMessage, newest, "newer foreign owner survives stop")
+
+local dedupApi = chattyFixture()
+local dedup = boot({allowed = {Foo = false}}, false, dedupApi)
+local dedupFilter = dedupApi.callbacks["1_1"]
+local sameID = addonRow("Foo")
+equal(dedupFilter(sameID), false)
+for index = 1, 5000 do assert(dedupFilter(copyRow(sameID)) == false) end
+equal(dedupFilter(addonRow("Foo")), false, "repeated copies do not consume unique decision capacity")
+
+local cleanup = boot({debug = true, allowed = {Foo = false, Bar = true}, schema = 7, unrelated = 73, nested = {debug = true}})
+equal(cleanup.env.NoWelcomeDB.debug, nil, "retired debug flag removed")
+equal(cleanup.env.NoWelcomeDB.allowed.Foo, false, "muted choice preserved on cleanup")
+equal(cleanup.env.NoWelcomeDB.allowed.Bar, true, "allowed choice preserved on cleanup")
+equal(cleanup.env.NoWelcomeDB.unrelated, 73, "unrelated saved fields preserved")
+equal(cleanup.env.NoWelcomeDB.schema, 7, "saved schema preserved")
+equal(cleanup.env.NoWelcomeDB.nested.debug, true, "unrelated nested debug data preserved")
+equal(cleanup.env.SLASH_NOWELCOME1, nil, "temporary slash alias not registered")
+equal(cleanup.env.SlashCmdList.NOWELCOME, nil, "temporary slash command not registered")
+equal(cleanup.addon.Diagnostics, nil, "diagnostics namespace absent")
+equal(cleanup.addon.GetStatus, nil, "temporary status export absent")
+equal(cleanup.addon.reporting, nil, "temporary reporting state absent")
+equal(cleanup.addon.Chattynator.GetStatus, nil, "adapter metric export absent")
+equal(pack(P.Source("Interface/AddOns/Foo/Main.lua:1", installed, "!NoWelcome")).n, 2, "source API omits retired diagnostic outputs")
+
+local nested = boot({allowed = {Attune = false}}, false, nil, {"Attune", "+Wowhead_Looter", "SDKHost"})
+nested.stack(childPrint .. "\n" .. nativeLoad .. "\n" .. parentLoader)
+nested.event("ADDON_LOADED", "Wowhead_CharacterExport")
+nested.env.ChatFrame1:AddMessage("nested child startup")
+equal(#nested.output, 0, "native nested-load producer muted")
+nested.stack(childPrint .. "\n" .. namedEnable .. "\n" .. parentLoader)
+nested.env.ChatFrame1:AddMessage("SDK callback startup")
+equal(#nested.output, 0, "SDK activation callback producer muted")
+nested.stack(childPrint .. "\n" .. activationPrefix .. '"InitializeAddon"' .. "\n" .. parentLoader)
+nested.env.ChatFrame1:AddMessage("SDK initialization startup")
+equal(#nested.output, 0, "SDK initialization callback producer muted")
+print("PASS: " .. checks .. " assertions and 5000 clone rejections (Lua " .. _VERSION .. "); mock APIs only")
