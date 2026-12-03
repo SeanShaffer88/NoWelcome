@@ -13,3 +13,13 @@ Alpha with offline verification. Real Forever login/reload, UI fit, combat/taint
 Policy.lua owns saved choices/attribution; Host.lua owns temporary chat interception; Settings.lua builds native UI. No external runtime libraries, polling, telemetry or network calls. WoW writes NoWelcomeDB through normal account SavedVariables. Removing the addon leaves that saved file until you remove it yourself.
 
 Run trusted mocks from repository root: lua5.1 tests/run.lua !NoWelcome. Compile Lua files with luac5.1 -p. docs/settings-mockup.html is an illustration, not a game screenshot. See docs/VERIFICATION.md.
+
+## Temporary Live Diagnostics
+
+This test build includes removable local diagnostics, off by default. Restart WoW after installing this version so its new module loads. Open NoWelcome, choose Uncheck All, enter `/nowelcome debug on`, then `/reload`. After login, enter `/nowelcome status` and `/nowelcome report`. Share those report lines to diagnose which startup calls were hidden or could not be identified. No private chat transcript is needed.
+
+Use `/nowelcome debug off` to stop capture while keeping the current in-memory report. `/nowelcome help` lists commands. Only the debug toggle persists; counters reset on reload. Debug on captures only the remaining normal startup window and subsequent login/reload windows. It does not extend filtering or start a new window.
+
+Reports show bounded per-addon hidden/passed untyped frame-call counts and typed, unknown, uninstalled, invalid, ambiguous and stack-error counts. Frame calls are not distinct messages. Counts contain no message text, full stack or path samples. Reports show at most 20 addon rows, retain at most 100 addon counters and summarize overflow.
+
+**Public release blocker:** remove Diagnostics.lua, its TOC entry, slash commands, Host integration and saved debug flag before public distribution. Diagnostics are temporary for this live test.

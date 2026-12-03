@@ -2,7 +2,32 @@ local selfFolder, addon = ...
 local Policy = addon.Policy
 local installed, wrappers = {}, {}
 local active, enteredWorld = false, false
+local started, deadline, stopReason, hookCount
 local events = CreateFrame("Frame")
+
+local function now()
+    if type(GetTime) == "function" then
+        local ok, value = pcall(GetTime)
+        if ok and type(value) == "number" then return value end
+    end
+end
+
+-- Diagnostics are optional; instrumentation failure must never change chat policy.
+local function record(source, hidden, reason)
+    if addon.Diagnostics then pcall(addon.Diagnostics.Record, source, hidden, reason) end
+end
+
+function addon.GetStatus()
+    local count, muted = 0, 0
+    for folder in pairs(installed) do
+        count = count + 1
+        if not Policy.IsAllowed(addon.db, folder) then muted = muted + 1 end
+    end
+    local current = now()
+    return { active = active, reason = stopReason or "startup", installed = count, muted = muted,
+        hooks = hookCount or 0, elapsed = current and started and math.max(0, current - started),
+        deadline = started and deadline and deadline - started }
+end
 
 function addon.ListAddons()
     local entries = {}
@@ -24,7 +49,8 @@ function addon.ListAddons()
     return entries
 end
 
-local function stop()
+local function stop(reason)
+    if not stopReason then stopReason = reason end
     active = false
     for _, item in ipairs(wrappers) do
         if item.frame.AddMessage == item.wrapper then item.frame.AddMessage = item.original end
@@ -39,16 +65,25 @@ local function wrap(frame)
     local original = frame.AddMessage
     local function wrapper(self, ...)
         -- Typed messages carry routing IDs in positions 5–7 after text/RGB.
-        if active and select(5, ...) == nil and select(6, ...) == nil and select(7, ...) == nil then
-            local ok, stack = pcall(debugstack, 2, 40, 0)
-            if ok then
-                local source = Policy.Source(stack, installed, selfFolder)
-                if Policy.ShouldHide(addon.db, active, source) then return end
+        if active and not addon.reporting then
+            if select(5, ...) ~= nil or select(6, ...) ~= nil or select(7, ...) ~= nil then
+                record(nil, false, "typed")
+            else
+                local ok, stack = pcall(debugstack, 2, 40, 0)
+                if ok then
+                    local source, reason = Policy.Source(stack, installed, selfFolder)
+                    local hidden = Policy.ShouldHide(addon.db, active, source)
+                    record(source, hidden, reason)
+                    if hidden then return end
+                else
+                    record(nil, false, "stackerror")
+                end
             end
         end
         return original(self, ...)
     end
     frame.AddMessage = wrapper
+    hookCount = (hookCount or 0) + 1
     wrappers[#wrappers + 1] = { frame = frame, wrapper = wrapper, original = original }
 end
 
@@ -57,6 +92,9 @@ events:SetScript("OnEvent", function(_, event, loaded)
     if event == "ADDON_LOADED" and loaded == selfFolder then
         NoWelcomeDB = Policy.Open(NoWelcomeDB)
         addon.db = NoWelcomeDB
+        started = now()
+        if started then deadline = started + 60 end
+        if addon.Diagnostics then pcall(addon.Diagnostics.Init) end
         addon.ListAddons()
         addon.CreateSettings()
         -- Missing timing support fails open; no permanent chat interception.
@@ -65,15 +103,19 @@ events:SetScript("OnEvent", function(_, event, loaded)
             for i = 1, (NUM_CHAT_WINDOWS or 10) do wrap(_G["ChatFrame" .. i]) end
             events:RegisterEvent("PLAYER_ENTERING_WORLD")
             events:RegisterEvent("PLAYER_REGEN_DISABLED")
-            C_Timer.After(60, stop)
+            C_Timer.After(60, function() stop("fallback-timeout") end)
+        else
+            stop(InCombatLockdown() and "combat-at-load" or "timing-unavailable")
         end
     elseif event == "ADDON_LOADED" and addon.db then
         addon.CreateSettings()
     elseif event == "PLAYER_ENTERING_WORLD" and not enteredWorld then
         enteredWorld = true
-        C_Timer.After(15, stop)
+        local current = now()
+        if current and deadline then deadline = math.min(deadline, current + 15) end
+        C_Timer.After(15, function() stop("startup-complete") end)
     elseif event == "PLAYER_REGEN_DISABLED" then
-        stop()
+        stop("combat")
     end
 end)
 addon.events = events

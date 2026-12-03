@@ -7,7 +7,7 @@ end
 local function pack(...) return { n = select("#", ...), ... } end
 local function boot(saved, combat)
     local addon, frames, timers, output = {}, {}, {}, {}
-    local stack, failStack
+    local stack, failStack, stackCalls = nil, nil, 0
     local function widget()
         local w = { scripts = {}, registered = {}, shown = true, text = "", checked = false }
         function w:SetScript(k, v) self.scripts[k] = v end
@@ -32,6 +32,8 @@ local function boot(saved, combat)
     local env = setmetatable({}, { __index = _G })
     env._G = env
     env.NoWelcomeDB = saved
+    env.SlashCmdList = {}
+    env.GetTime = function() return 100 end
     env.NUM_CHAT_WINDOWS = 2
     env.InCombatLockdown = function() return combat == true end
     env.CreateFrame = function(_, _, _, template)
@@ -52,6 +54,7 @@ local function boot(saved, combat)
         GetAddOnInfo = function(index) return unpack(names[index]) end,
     }
     env.debugstack = function()
+        stackCalls = stackCalls + 1
         if failStack then error("no stack") end
         return stack
     end
@@ -62,7 +65,7 @@ local function boot(saved, combat)
         end }
     end
     local original = env.ChatFrame1.AddMessage
-    for _, file in ipairs({"Policy.lua", "Settings.lua", "Host.lua"}) do
+    for _, file in ipairs({"Policy.lua", "Diagnostics.lua", "Settings.lua", "Host.lua"}) do
         local chunk = assert(loadfile(root .. "/" .. file))
         setfenv(chunk, env)
         chunk("!NoWelcome", addon)
@@ -74,6 +77,7 @@ local function boot(saved, combat)
     event("ADDON_LOADED", "!NoWelcome")
     return {
         addon = addon, env = env, event = event, timers = timers, output = output, original = original,
+        stackCalls = function() return stackCalls end,
         stack = function(value, fails) stack, failStack = value, fails end,
         timer = function(delay)
             for _, t in ipairs(timers) do if t.delay == delay then t.callback(); return end end
@@ -200,4 +204,85 @@ bulk.addon.uncheckAll.scripts.OnClick()
 local bulkReload = boot(bulk.env.NoWelcomeDB)
 equal(bulkReload.addon.Policy.IsAllowed(bulkReload.addon.db, "Foo"), false, "bulk choices survive reload")
 equal(bulkReload.addon.Policy.IsAllowed(bulkReload.addon.db, "Bar"), false, "hidden bulk choices survive reload")
+local diag = boot({allowed = {Foo = false}})
+equal(diag.env.NoWelcomeDB.debug, false, "debug defaults off")
+equal(diag.env.SLASH_NOWELCOME1, "/nowelcome", "slash registration")
+diag.stack("Interface/AddOns/Foo/Main.lua:1")
+diag.env.ChatFrame1:AddMessage("private welcome")
+equal(#diag.output, 0, "default-off suppression unchanged")
+equal(diag.addon.Diagnostics.size, 0, "default off captures nothing")
+diag.env.SlashCmdList.NOWELCOME("debug on")
+equal(diag.env.NoWelcomeDB.debug, true, "debug on persists")
+local outputBefore = #diag.output
+diag.env.ChatFrame1:AddMessage("private welcome")
+equal(#diag.output, outputBefore, "debug-on suppression unchanged")
+equal(diag.addon.Diagnostics.addons.Foo.hidden, 1)
+diag.stack("Interface/AddOns/Bar/Main.lua:1")
+diag.env.ChatFrame1:AddMessage("private passed notice")
+equal(diag.addon.Diagnostics.addons.Bar.passed, 1)
+diag.stack("Interface/AddOns/Foo/Main.lua:1\nInterface/AddOns/Bar/Main.lua:2")
+diag.env.ChatFrame1:AddMessage("private ambiguous notice")
+equal(diag.addon.Diagnostics.reasons.ambiguous, 1)
+diag.stack(".../Foo/Abbreviated.lua:1")
+diag.env.ChatFrame1:AddMessage("private unknown notice")
+equal(diag.addon.Diagnostics.reasons.unknown, 1)
+diag.stack(nil, true)
+diag.env.ChatFrame1:AddMessage("private stack error")
+equal(diag.addon.Diagnostics.reasons.stackerror, 1)
+local calls = diag.stackCalls()
+diag.env.ChatFrame1:AddMessage("private player chat", 1, 1, 1, 1)
+equal(diag.stackCalls(), calls, "typed messages never attributed")
+equal(diag.addon.Diagnostics.reasons.typed, 1)
+local captured = diag.addon.Diagnostics.addons.Foo.hidden
+local reportStart = #diag.output
+diag.env.SlashCmdList.NOWELCOME("report")
+equal(diag.addon.Diagnostics.addons.Foo.hidden, captured, "self report bypasses capture")
+equal(diag.addon.reporting, false, "report bypass reset")
+for index = reportStart + 1, #diag.output do
+    equal(diag.output[index][1]:find("private", 1, true), nil, "reports exclude message text")
+    equal(diag.output[index][1]:find("Interface/", 1, true), nil, "reports exclude paths")
+end
+for index = reportStart + 1, #diag.output do print("DIAGNOSTIC FIXTURE: " .. diag.output[index][1]) end
+diag.env.SlashCmdList.NOWELCOME("debug off")
+equal(diag.env.NoWelcomeDB.debug, false, "debug off persists")
+diag.stack("Interface/AddOns/Foo/Main.lua:1")
+diag.env.ChatFrame1:AddMessage("private off notice")
+equal(diag.addon.Diagnostics.addons.Foo.hidden, captured, "off stops capture, keeps report")
+equal(#diag.timers, 1, "no diagnostic timers")
+equal(diag.addon.GetStatus().hooks, 2, "no diagnostic hooks")
+diag.event("PLAYER_ENTERING_WORLD")
+diag.timer(15)
+diag.timer(60)
+equal(diag.addon.GetStatus().reason, "startup-complete", "first stop reason stable")
+diag.env.SlashCmdList.NOWELCOME("status")
+local debugReload = boot({allowed = {}, debug = true})
+equal(debugReload.env.NoWelcomeDB.debug, true, "debug survives reload")
+equal(debugReload.addon.Diagnostics.size, 0, "stats do not persist")
+debugReload.env.GetTime = nil
+equal(debugReload.addon.GetStatus().elapsed, nil, "missing clock supported")
+for i = 1, 110 do debugReload.addon.Diagnostics.Record("Addon" .. i .. "|Hbad|h\n", false, "identified") end
+equal(debugReload.addon.Diagnostics.size, 100, "addon counter cardinality capped")
+equal(debugReload.addon.Diagnostics.omitted, 10, "overflow aggregate")
+local boundedStart = #debugReload.output
+debugReload.env.SlashCmdList.NOWELCOME("report")
+equal(#debugReload.output - boundedStart <= 25, true, "report output bounded")
+for index = boundedStart + 1, #debugReload.output do
+    equal(debugReload.output[index][1]:find("|", 1, true), nil, "addon labels remove chat escapes")
+    equal(debugReload.output[index][1]:find("\n", 1, true), nil, "addon labels remove controls")
+end
+local faulty = boot({allowed = {Foo = false}, debug = true})
+faulty.addon.Diagnostics.Record = function() error("instrumentation failure") end
+faulty.stack("Interface/AddOns/Foo/Main.lua:1")
+faulty.env.ChatFrame1:AddMessage("hidden despite diagnostics failure")
+equal(#faulty.output, 0, "capture failure cannot change suppression")
+faulty.stack("Interface/AddOns/Bar/Main.lua:1")
+faulty.env.ChatFrame1:AddMessage("passed despite diagnostics failure")
+equal(#faulty.output, 1, "capture failure cannot change forwarding")
+faulty.env.DEFAULT_CHAT_FRAME = { AddMessage = function() error("chat replacement failed") end }
+equal(faulty.env.SlashCmdList.NOWELCOME("report"), false, "report output failure contained")
+equal(faulty.addon.reporting, false, "report output failure resets bypass")
+faulty.env.DEFAULT_CHAT_FRAME = nil
+faulty.stack("Interface/AddOns/Foo/Main.lua:1")
+faulty.env.ChatFrame1:AddMessage("still hidden after reporting failure")
+equal(#faulty.output, 1, "filter remains active after report failure")
 print("PASS: " .. checks .. " assertions (Lua " .. _VERSION .. "); mock APIs only")
