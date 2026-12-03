@@ -1,11 +1,31 @@
 -- TEMPORARY: remove this module, slash registration and saved debug flag before public release.
 local _, addon = ...
-local Diagnostics = { reasons = {}, addons = {}, size = 0, omitted = 0, filterRows = {}, filterIndex = {}, filterOverflow = 0 }
+local Diagnostics = { reasons = {}, addons = {}, size = 0, omitted = 0, filterRows = {}, filterIndex = {}, filterOverflow = 0,
+    ambiguityPairs = {}, ambiguityIndex = {}, ambiguityOverflow = 0 }
 addon.Diagnostics = Diagnostics
 local reasonNames = { "typed", "unknown", "uninstalled", "invalid", "ambiguous", "stackerror", "replayprotected" }
 local function increment(value) return math.min((value or 0) + 1, 1000000000) end
 local function safeName(value)
     return tostring(value):gsub("[^%w _!.%-]", ""):sub(1, 64)
+end
+
+function Diagnostics.RecordAmbiguity(first, second)
+    if not addon.db or addon.db.debug ~= true or addon.reporting then return end
+    if type(first) ~= "string" or type(second) ~= "string" then return end
+    first, second = safeName(first), safeName(second)
+    if second < first then first, second = second, first end
+    local key = first .. "+" .. second
+    local pair = Diagnostics.ambiguityIndex[key]
+    if not pair then
+        if #Diagnostics.ambiguityPairs >= 8 then
+            Diagnostics.ambiguityOverflow = increment(Diagnostics.ambiguityOverflow)
+            return
+        end
+        pair = { label = key, count = 0 }
+        Diagnostics.ambiguityPairs[#Diagnostics.ambiguityPairs + 1] = pair
+        Diagnostics.ambiguityIndex[key] = pair
+    end
+    pair.count = increment(pair.count)
 end
 
 local filterReasons = { metadata = true, ["source-special"] = true, protected = true,
@@ -100,6 +120,10 @@ local function report()
             row.count, row.result, row.reason, row.kind, row.event, source, row.id, row.time, tostring(row.active)))
     end
     write("filter-evaluation-overflow=" .. Diagnostics.filterOverflow)
+    for _, pair in ipairs(Diagnostics.ambiguityPairs) do
+        write("ambiguity-source-pair=" .. pair.label .. " count=" .. pair.count)
+    end
+    write("ambiguity-pair-overflow=" .. Diagnostics.ambiguityOverflow)
 end
 
 function Diagnostics.Init()

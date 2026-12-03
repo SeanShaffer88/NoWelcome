@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.0-alpha.8 — 2026-12-03
+
+- Added temporary counts for at most eight validated ambiguous addon-source pairs.
+- Kept attribution, muting, SDK exclusions and startup behavior unchanged. This build gathers evidence for the remaining Attune notice.
+
 ## 0.1.0-alpha.7 — 2026-12-03
 
 - Added bounded outer startup guards after late chat-addon method replacement, so muted calls can stop before foreign hook chains execute.

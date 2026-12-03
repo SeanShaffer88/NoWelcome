@@ -47,7 +47,7 @@ function Policy.Source(stack, installed, selfFolder)
                 or relative:match("^[Ll][Ii][Bb][Ss]/AceAddon%-3%.0/AceAddon%-3%.0%.lua$"))
             if not infrastructure and folder ~= selfFolder and not folder:match("^Blizzard_") then
                 if not installed[folder] then return nil, "uninstalled" end
-                if source and source ~= folder then return nil, "ambiguous" end
+                if source and source ~= folder then return nil, "ambiguous", { source, folder } end
                 source = folder
             end
         end
