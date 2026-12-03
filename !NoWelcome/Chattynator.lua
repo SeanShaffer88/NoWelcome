@@ -3,7 +3,8 @@ local _, addon = ...
 local Adapter = {}
 addon.Chattynator = Adapter
 local context, registered = nil, {}
-local marked = setmetatable({}, { __mode = "k" })
+-- Public filters receive copies. Retain only bounded scalar identities, never chat rows or text.
+local marked = {}
 local filters, hidden, overflow = 0, 0, 0
 
 local function filter(data)
@@ -13,14 +14,21 @@ local function filter(data)
     if type(info) ~= "table" or info.type ~= "ADDON" or info.event ~= "NONE" then return true end
     local source = info.source
     if type(source) ~= "string" or source:sub(1, 1) == "/" or addon.Policy.IsProtectedSource(source) or not context.IsMuted(source) then return true end
-    if type(data.timestamp) ~= "number" or type(context.SessionStart) ~= "number" or not (data.timestamp >= context.SessionStart) then return true end
-    if marked[data] then return false end
+    local timestamp, id = data.timestamp, data.id
+    if type(timestamp) ~= "number" or timestamp ~= timestamp or timestamp == math.huge or timestamp == -math.huge
+        or type(context.SessionStart) ~= "number" or not (timestamp >= context.SessionStart) then return true end
+    if type(id) ~= "string" or #id > 64 or not id:match("^l%d+$") then return true end
+    local decision = marked[id]
+    if decision then
+        -- ID collisions or changed metadata fail open and never overwrite an earlier decision.
+        return decision.source ~= source or decision.timestamp ~= timestamp
+    end
     if not context.IsActive() then return true end
     if hidden >= 4096 then
         overflow = math.min(overflow + 1, 1000000000)
         return true
     end
-    marked[data] = true
+    marked[id] = { source = source, timestamp = timestamp }
     hidden = hidden + 1
     return false
 end

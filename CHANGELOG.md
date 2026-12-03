@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.0-alpha.5 — 2026-12-03
+
+- Fixed Chattynator filtering across copied message rows, later redraws and its copy window by tracking bounded transient message IDs.
+- Kept saved history, malformed IDs and changed source/time collisions allowed.
+- Fixed unique hidden counts so repeated copies of one message count once. Live retesting remains pending.
+
 ## 0.1.0-alpha.4 — 2026-12-03
 
 - Added optional Chattynator display filters to cover its independent chat rendering path.
