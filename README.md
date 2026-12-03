@@ -6,7 +6,13 @@ Copy the !NoWelcome folder into your client's Interface/AddOns folder. Restart t
 
 Use **Check All** or **Uncheck All** to change every installed third-party addon at once, including rows hidden by search. Your search stays in place.
 
+The native panel includes addon/muted counts, a visible-result count and folder hints when an addon's display name differs. The list adapts to the Settings panel width.
+
 Filtering ends 15 seconds after first world entry, after 60 seconds from initialization, or when combat starts, whichever comes first. Other notices from muted addons can also be hidden during that window. Earlier messages, custom frames, cached original methods, shared-library calls, abbreviated/truncated stack paths and messages outside startup may escape. Unknown or ambiguous sources and typed player/game/system messages pass through.
+
+An optional Chattynator adapter uses its public display filters when Chattynator is loaded. It hides newly identified muted-addon startup rows without deleting backing history. Old rows and unknown, player/system or shared AceConsole/loadstring sources pass through. Previously hidden startup objects stay hidden on redraw; no new suppression decisions are made after startup. Registration is limited to 128 window/tab pairs and retained decisions to 4,096 objects; overflow passes through.
+
+Known history/player-message sources are protected even when unchecked: native output from Leatrix_Plus, EnhanceQoLChatSocial's ChatIM/ChannelHistory.lua and BasicChatMods' gmotd.lua. Chattynator has no originating-file metadata, so its display filter conservatively preserves all output attributed to those three addons. Their own notices may escape filtering. Prat forwarding stacks with ambiguous origins also pass through. Other installed chat addons will be live-tested later; none were enabled for this work.
 
 Alpha with offline verification. Real Forever login/reload, UI fit, combat/taint and chat replacement coexistence remain unverified. Installed client build was not inspected. Reviewed UI source: Forever 1.60.1 (71139), commit d9c22e32cb240afb82bb2ecefbb78ef935333f59.
 
@@ -21,5 +27,7 @@ This test build includes removable local diagnostics, off by default. Restart Wo
 Use `/nowelcome debug off` to stop capture while keeping the current in-memory report. `/nowelcome help` lists commands. Only the debug toggle persists; counters reset on reload. Debug on captures only the remaining normal startup window and subsequent login/reload windows. It does not extend filtering or start a new window.
 
 Reports show bounded per-addon hidden/passed untyped frame-call counts and typed, unknown, uninstalled, invalid, ambiguous and stack-error counts. Frame calls are not distinct messages. Counts contain no message text, full stack or path samples. Reports show at most 20 addon rows, retain at most 100 addon counters and summarize overflow.
+
+Status also shows Chattynator filter registration, separate unique hidden-row counts and decision-cap overflow. The report's replayprotected count identifies deliberately preserved native history/player-message paths. Adapter counts are separate from native frame-call counts.
 
 **Public release blocker:** remove Diagnostics.lua, its TOC entry, slash commands, Host integration and saved debug flag before public distribution. Diagnostics are temporary for this live test.

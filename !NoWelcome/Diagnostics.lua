@@ -2,7 +2,7 @@
 local _, addon = ...
 local Diagnostics = { reasons = {}, addons = {}, size = 0, omitted = 0 }
 addon.Diagnostics = Diagnostics
-local reasonNames = { "typed", "unknown", "uninstalled", "invalid", "ambiguous", "stackerror" }
+local reasonNames = { "typed", "unknown", "uninstalled", "invalid", "ambiguous", "stackerror", "replayprotected" }
 local function increment(value) return math.min((value or 0) + 1, 1000000000) end
 local function safeName(value)
     return tostring(value):gsub("[^%w _!.%-]", ""):sub(1, 64)
@@ -47,6 +47,11 @@ local function status()
         write(string.format("elapsed=%.1fs deadline=%.1fs from start", state.elapsed, state.deadline))
     else
         write("timing=unavailable")
+    end
+    if addon.Chattynator then
+        local adapter = addon.Chattynator.GetStatus()
+        write(string.format("Chattynator registered=%s filters=%d unique-hidden-rows=%d decision-cap-overflow=%d",
+            tostring(adapter.registered), adapter.filters, adapter.hidden, adapter.overflow))
     end
 end
 

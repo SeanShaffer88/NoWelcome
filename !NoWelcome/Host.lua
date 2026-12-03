@@ -71,10 +71,14 @@ local function wrap(frame)
             else
                 local ok, stack = pcall(debugstack, 2, 40, 0)
                 if ok then
-                    local source, reason = Policy.Source(stack, installed, selfFolder)
-                    local hidden = Policy.ShouldHide(addon.db, active, source)
-                    record(source, hidden, reason)
-                    if hidden then return end
+                    if Policy.IsReplaySource(stack) then
+                        record(nil, false, "replayprotected")
+                    else
+                        local source, reason = Policy.Source(stack, installed, selfFolder)
+                        local hidden = Policy.ShouldHide(addon.db, active, source)
+                        record(source, hidden, reason)
+                        if hidden then return end
+                    end
                 else
                     record(nil, false, "stackerror")
                 end
@@ -96,6 +100,17 @@ events:SetScript("OnEvent", function(_, event, loaded)
         if started then deadline = started + 60 end
         if addon.Diagnostics then pcall(addon.Diagnostics.Init) end
         addon.ListAddons()
+        local epoch
+        if type(time) == "function" then
+            local ok, value = pcall(time)
+            if ok and type(value) == "number" then epoch = value end
+        end
+        if addon.Chattynator then
+            addon.Chattynator.Init({ SessionStart = epoch,
+                IsActive = function() return active end,
+                IsReporting = function() return addon.reporting == true end,
+                IsMuted = function(folder) return installed[folder] == true and not Policy.IsAllowed(addon.db, folder) end })
+        end
         addon.CreateSettings()
         -- Missing timing support fails open; no permanent chat interception.
         if C_Timer and C_Timer.After and not InCombatLockdown() then
@@ -107,13 +122,16 @@ events:SetScript("OnEvent", function(_, event, loaded)
         else
             stop(InCombatLockdown() and "combat-at-load" or "timing-unavailable")
         end
+        if addon.Chattynator then pcall(addon.Chattynator.TryRegister) end
     elseif event == "ADDON_LOADED" and addon.db then
         addon.CreateSettings()
+        if addon.Chattynator then pcall(addon.Chattynator.TryRegister) end
     elseif event == "PLAYER_ENTERING_WORLD" and not enteredWorld then
         enteredWorld = true
         local current = now()
         if current and deadline then deadline = math.min(deadline, current + 15) end
         C_Timer.After(15, function() stop("startup-complete") end)
+        if addon.Chattynator then pcall(addon.Chattynator.TryRegister) end
     elseif event == "PLAYER_REGEN_DISABLED" then
         stop("combat")
     end

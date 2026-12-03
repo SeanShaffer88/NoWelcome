@@ -27,3 +27,19 @@ Local results and hashes are in ignored evidence/ and dist/. Test-WowAddon check
 No live compatibility, accessibility or performance certification is claimed.
 
 Temporary diagnostics use default-off local counters only. Tests induce stack errors, ambiguous stacks and reporting failures, inspect sanitized output, enforce cardinality/output bounds and prove filtering and typed-message forwarding remain unchanged. `/nowelcome` registration follows pinned Forever `Blizzard_ChatFrameBase/Shared/SlashCommandsRegistry.lua`; clock readings use GetTime only when available. No diagnostic timer, hook or window extension is added. Removal of diagnostics, slash commands and saved debug flag blocks public release.
+
+## Installed Chat Addon Source Review
+
+The installed addon files were inspected as source only. No third-party addon files were edited and no disabled addon was enabled.
+
+| Addon | Inspected Version | Source Evidence | Scope |
+| --- | --- | --- | --- |
+| Chattynator | 244 | API/Main.lua AddFilter/GetWindowsAndTabs; Core/Messages.lua secure posthook and raw timestamp/typeInfo | Optional public filter adapter; simulated secure-posthook and renderer rejection tested; live retest pending |
+| BasicChatMods | 12.1.2 | BasicCore.lua buffer postprocessing; history.lua direct buffer restoration; gmotd.lua guild MOTD | Native exact gmotd.lua protection; Chatty metadata source protected; buffer restoration unhooked; live test pending |
+| Prat-3.0 | 3.9.119 | addon/addon.lua forwarding; Scrollback.lua BackFillMessage/PushBack | Forwarding/backfill fixture tests; no extra hooks and no special stack skip; ambiguous origins pass; live test pending |
+| EnhanceQoLChatSocial | 13.26.3 | ChatIM/ChannelHistory.lua old player-chat replay through untyped AddMessage | Native exact history-file protection; metadata-only Chatty source protected; live test pending |
+| Leatrix_Plus | 1.60.40 | Leatrix_Plus.lua anonymous history callbacks | Conservative whole-source history protection; own notices may escape; live test pending |
+
+Adapter tests cover registration retry/deduplication, API failures, typed/historical/unknown/special sources, post-stop redraw and new-row behavior, weak-key retention, decision and registration caps. No raw input objects are modified. The optional adapter retains weak-key boolean decisions only; its interfaces are Init(host), TryRegister() and GetStatus(). Host supplies startup activity, session epoch, exact muted-source lookup and report-bypass state. No import starts work; lifecycle events drive initialization and readiness retries.
+
+UI verification uses mocks for counters, search, bulk controls, resizing and row pooling. Native font/texture/frame methods follow the pinned client UI patterns; exact visual fit, UI-scale behavior and keyboard use remain live checks. Mockup is illustrative.
