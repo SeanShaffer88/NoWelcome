@@ -25,3 +25,5 @@ Local results and hashes are in ignored evidence/ and dist/. Test-WowAddon check
 - Timing and early load coverage with actual addon set.
 
 No live compatibility, accessibility or performance certification is claimed.
+
+Temporary diagnostics use default-off local counters only. Tests induce stack errors, ambiguous stacks and reporting failures, inspect sanitized output, enforce cardinality/output bounds and prove filtering and typed-message forwarding remain unchanged. `/nowelcome` registration follows pinned Forever `Blizzard_ChatFrameBase/Shared/SlashCommandsRegistry.lua`; clock readings use GetTime only when available. No diagnostic timer, hook or window extension is added. Removal of diagnostics, slash commands and saved debug flag blocks public release.

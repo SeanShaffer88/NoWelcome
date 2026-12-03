@@ -21,16 +21,17 @@ function Policy.SetAllowed(db, folder, allowed)
 end
 
 function Policy.Source(stack, installed, selfFolder)
-    if type(stack) ~= "string" or #stack > 32768 then return nil end
+    if type(stack) ~= "string" or #stack > 32768 then return nil, "invalid" end
     local source
     stack = stack:gsub("\\", "/")
     for folder in stack:gmatch("[Ii]nterface/[Aa]dd[Oo]ns/([^/\n\r]+)/") do
         if folder ~= selfFolder and not folder:match("^Blizzard_") then
-            if not installed[folder] or (source and source ~= folder) then return nil end
+            if not installed[folder] then return nil, "uninstalled" end
+            if source and source ~= folder then return nil, "ambiguous" end
             source = folder
         end
     end
-    return source
+    return source, source and "identified" or "unknown"
 end
 
 function Policy.ShouldHide(db, active, source)
