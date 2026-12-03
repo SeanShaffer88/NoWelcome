@@ -314,12 +314,20 @@ local function chattyFixture(windows)
     end
     return state
 end
+local transientID = 0
 local function addonRow(source, timestamp, kind, event)
-    return {text = "private addon text", timestamp = timestamp or 1000,
+    transientID = transientID + 1
+    return {id = "l" .. transientID, text = "private addon text", timestamp = timestamp or 1000,
         typeInfo = {type = kind or "ADDON", event = event or "NONE", source = source}}
 end
+local function copyRow(value)
+    if type(value) ~= "table" then return value end
+    local copy = {}
+    for key, field in pairs(value) do copy[key] = copyRow(field) end
+    return copy
+end
 local chatty = chattyFixture()
-local adapted = boot({allowed = {Foo = false}}, false, chatty)
+local adapted = boot({allowed = {Foo = false, Extra1 = false}}, false, chatty)
 local filter = chatty.callbacks["1_1"]
 equal(type(filter), "function", "Chatty public filter registered")
 equal(adapted.addon.Chattynator.GetStatus().filters, 2, "one filter per tab")
@@ -348,9 +356,33 @@ equal(filter(addonRow("Blizzard_Test")), true, "Blizzard source passes")
 equal(filter(addonRow("Foo", 1000, "SYSTEM")), true, "system rows pass")
 equal(filter(addonRow("Foo", 1000, "CHAT")), true, "player rows pass")
 equal(filter(addonRow("Foo", 1000, "ADDON", "CHAT_MSG_SAY")), true, "typed events pass")
-equal(filter({timestamp = "invalid", typeInfo = raw.typeInfo}), true, "malformed timestamp passes")
+equal(filter({id = "l900000", timestamp = "invalid", typeInfo = raw.typeInfo}), true, "malformed timestamp passes")
 equal(filter(false), true, "malformed raw row passes")
-equal(filter({timestamp = 1000}), true, "missing metadata passes")
+equal(filter({id = "l900001", timestamp = 1000}), true, "missing metadata passes")
+-- Match installed Chattynator Display/Main.lua: every public callback gets a fresh CopyTable(data).
+local function rendererFilter(data) return filter(copyRow(data)) end
+for index = 1, 8 do equal(rendererFilter(raw), false, "cloned render rows retain one decision") end
+equal(adapted.addon.Chattynator.GetStatus().hidden, 1, "clones do not inflate unique hidden IDs")
+local collision = copyRow(raw)
+collision.timestamp = 1001
+equal(rendererFilter(collision), true, "same ID changed timestamp fails open")
+collision = copyRow(raw)
+collision.typeInfo.source = "Extra1"
+equal(rendererFilter(collision), true, "same ID different muted source fails open")
+equal(rendererFilter(raw), false, "collision never overwrites original decision")
+for _, badID in ipairs({"s100_1", "l", "L1", "l1suffix", "l-1", "l1\n", string.rep("l", 65), "l" .. string.rep("1", 64), false, 42, {}}) do
+    local malformed = addonRow("Foo")
+    malformed.id = badID
+    equal(rendererFilter(malformed), true, "saved or malformed ID passes")
+end
+local missingID = addonRow("Foo")
+missingID.id = nil
+equal(rendererFilter(missingID), true, "missing ID passes")
+for _, badTime in ipairs({0/0, math.huge, -math.huge}) do
+    local malformed = addonRow("Foo")
+    malformed.timestamp = badTime
+    equal(rendererFilter(malformed), true, "nonfinite timestamp passes")
+end
 adapted.event("ADDON_LOADED", "Chattynator")
 equal(adapted.addon.Chattynator.GetStatus().filters, 2, "registration deduplicated")
 equal(#adapted.timers, 1, "adapter adds no timer")
@@ -358,9 +390,17 @@ equal(adapted.addon.GetStatus().hooks, 2, "adapter adds no native hook")
 adapted.event("PLAYER_ENTERING_WORLD")
 adapted.timer(15)
 equal(filter(raw), false, "retained startup decision survives redraw after stop")
+equal(rendererFilter(raw), false, "fresh cloned redraw stays hidden after stop")
+local exported = {}
+-- CopyChat.lua passes raw rows through the same renderer filter before including text.
+for _, row in ipairs({raw, copyRow(raw)}) do
+    if rendererFilter(row) then exported[#exported + 1] = row.text end
+end
+equal(#exported, 0, "copy window cannot resurrect retained hidden IDs")
+equal(adapted.addon.Chattynator.GetStatus().hidden, 1, "post-stop clones remain deduplicated")
 equal(filter(addonRow("Foo")), true, "new post-startup row passes")
 raw.typeInfo.type = "SYSTEM"
-equal(filter(raw), true, "typed guard precedes retained decision")
+equal(rendererFilter(raw), true, "typed guard precedes retained ID decision")
 raw.typeInfo.type = "ADDON"
 local late = boot({allowed = {Foo = false}})
 equal(late.addon.Chattynator.GetStatus().registered, false, "absent optional addon untouched")
@@ -389,7 +429,7 @@ do
     equal(cappedFilter(transient), false)
 end
 collectgarbage("collect")
-equal(weak[1], nil, "retained decisions do not strongly retain raw chat rows")
+equal(weak[1], nil, "scalar ID decisions do not retain raw rows or payload tables")
 for index = 1, 4095 do cappedFilter(addonRow("Foo")) end
 equal(capped.addon.Chattynator.GetStatus().hidden, 4096, "unique decision count capped")
 equal(cappedFilter(addonRow("Foo")), true, "decision overflow fails open")
