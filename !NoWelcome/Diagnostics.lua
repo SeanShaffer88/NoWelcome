@@ -1,7 +1,8 @@
 -- TEMPORARY: remove this module, slash registration and saved debug flag before public release.
 local _, addon = ...
 local Diagnostics = { reasons = {}, addons = {}, size = 0, omitted = 0, filterRows = {}, filterIndex = {}, filterOverflow = 0,
-    ambiguityPairs = {}, ambiguityIndex = {}, ambiguityOverflow = 0, nativeLoadBoundaries = 0 }
+    ambiguityPairs = {}, ambiguityIndex = {}, ambiguityOverflow = 0, nativeLoadBoundaries = 0,
+    sdkEnableBoundaries = 0, sdkInitializeBoundaries = 0 }
 addon.Diagnostics = Diagnostics
 local reasonNames = { "typed", "unknown", "uninstalled", "invalid", "ambiguous", "stackerror", "replayprotected" }
 local function increment(value) return math.min((value or 0) + 1, 1000000000) end
@@ -32,7 +33,10 @@ function Diagnostics.RecordAmbiguousOrder(stack, installed, selfFolder, pair)
             local folder, path = line:match("[Ii]nterface/[Aa]dd[Oo]ns/([^/]+)/(.+)")
             if folder then
                 local relative = path:match("^([^:%]\"]+)")
-                if relative and relative:match("^[Ll][Ii][Bb][Ss]/AceAddon%-3%.0/AceAddon%-3%.0%.lua$") then token = "SDK_ADDON"
+                local activation = addon.Policy.ActivationFrame(line, installed)
+                if activation == "EnableAddon" then token = "SDK_ENABLE"
+                elseif activation == "InitializeAddon" then token = "SDK_INITIALIZE"
+                elseif relative and relative:match("^[Ll][Ii][Bb][Ss]/AceAddon%-3%.0/AceAddon%-3%.0%.lua$") then token = "SDK_ADDON"
                 elseif relative and relative:match("^[Ll][Ii][Bb][Ss]/AceConsole%-3%.0/AceConsole%-3%.0%.lua$") then token = "SDK_CONSOLE"
                 elseif folder == first then token = "P1"
                 elseif folder == second then token = "P2"
@@ -51,6 +55,12 @@ end
 function Diagnostics.RecordBoundary()
     if not addon.db or addon.db.debug ~= true or addon.reporting then return end
     Diagnostics.nativeLoadBoundaries = increment(Diagnostics.nativeLoadBoundaries)
+end
+
+function Diagnostics.RecordActivation(kind)
+    if not addon.db or addon.db.debug ~= true or addon.reporting then return end
+    if kind == "EnableAddon" then Diagnostics.sdkEnableBoundaries = increment(Diagnostics.sdkEnableBoundaries)
+    elseif kind == "InitializeAddon" then Diagnostics.sdkInitializeBoundaries = increment(Diagnostics.sdkInitializeBoundaries) end
 end
 
 function Diagnostics.RecordAmbiguity(first, second)
@@ -169,6 +179,7 @@ local function report()
     end
     write("ambiguity-pair-overflow=" .. Diagnostics.ambiguityOverflow)
     write("native-load-boundary-calls=" .. Diagnostics.nativeLoadBoundaries)
+    write(string.format("sdk-activation-boundary-enable=%d initialize=%d", Diagnostics.sdkEnableBoundaries, Diagnostics.sdkInitializeBoundaries))
     if Diagnostics.ambiguousOrder then
         local order = Diagnostics.ambiguousOrder
         write("ambiguity-order-pair=" .. order.label .. " tokens=" .. table.concat(order.tokens, ",") .. " truncated=" .. tostring(order.truncated))
