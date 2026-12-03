@@ -2,6 +2,7 @@
 
 - Native Settings → AddOns → NoWelcome panel.
 - Searchable, alphabetized, scrolling installed-addon checklist.
+- Check All and Uncheck All controls apply to every addon, including rows hidden by search.
 - Account-wide choices, allowed by default.
 - Temporary suppression for confidently identified muted addons.
 - Automatic end on timeout or combat entry.

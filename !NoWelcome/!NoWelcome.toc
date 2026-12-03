@@ -2,7 +2,7 @@
 ## Title: NoWelcome
 ## Notes: Choose which addons may show startup chat messages.
 ## Author: Malikor
-## Version: 0.1.0-alpha.1
+## Version: 0.1.0-alpha.2
 ## SavedVariables: NoWelcomeDB
 Policy.lua
 Settings.lua
