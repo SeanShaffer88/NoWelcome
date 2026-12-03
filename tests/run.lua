@@ -281,7 +281,7 @@ equal(debugReload.addon.Diagnostics.size, 100, "addon counter cardinality capped
 equal(debugReload.addon.Diagnostics.omitted, 10, "overflow aggregate")
 local boundedStart = #debugReload.output
 debugReload.env.SlashCmdList.NOWELCOME("report")
-equal(#debugReload.output - boundedStart <= 26, true, "report output bounded")
+equal(#debugReload.output - boundedStart <= 60, true, "report output bounded")
 for index = boundedStart + 1, #debugReload.output do
     equal(debugReload.output[index][1]:find("|", 1, true), nil, "addon labels remove chat escapes")
     equal(debugReload.output[index][1]:find("\n", 1, true), nil, "addon labels remove controls")
@@ -478,4 +478,92 @@ forwarding.stack("Interface/AddOns/Foo/Core.lua:2")
 forwarding.env.ChatFrame1:AddMessage("allowed forwarded notice")
 equal(#forwarding.output, 1, "representative Prat forwarding preserves allowed output")
 equal(postprocessed, 1, "representative Basic postprocessor still executes")
+local offApi = chattyFixture()
+local offEval = boot({allowed = {Foo = false}}, false, offApi)
+equal(offApi.callbacks["1_1"](addonRow("Foo")), false, "debug off rejection unchanged")
+equal(#offEval.addon.Diagnostics.filterRows, 0, "default off records no filter evaluations")
+local evalApi = chattyFixture()
+local eval = boot({allowed = {Foo = false}, debug = true}, false, evalApi)
+local evaluate = evalApi.callbacks["1_1"]
+local evalRow = addonRow("Foo")
+equal(evaluate(evalRow), false, "debug on rejection unchanged")
+equal(evaluate(copyRow(evalRow)), false, "debug on retained rejection unchanged")
+equal(eval.addon.Diagnostics.filterRows[1].reason, "newhidden")
+equal(eval.addon.Diagnostics.filterRows[1].result, "reject", "established rejected result recorded")
+equal(eval.addon.Diagnostics.filterRows[2].reason, "retained")
+local ace = addonRow("/aceconsole")
+equal(evaluate(ace), true, "shared Ace source remains allowed")
+local system = addonRow("Foo", 1000, "SYSTEM")
+equal(evaluate(system), true, "SYSTEM remains allowed")
+local unknown = addonRow("C:/private|Hbad\nsecret-payload")
+equal(evaluate(unknown), true, "unknown source remains allowed")
+equal(eval.addon.Diagnostics.filterRows[3].source, "/aceconsole", "special source category")
+equal(eval.addon.Diagnostics.filterRows[3].reason, "source-special")
+equal(eval.addon.Diagnostics.filterRows[3].result, "accept", "established accepted result recorded")
+equal(eval.addon.Diagnostics.filterRows[4].kind, "SYSTEM", "SYSTEM type category")
+equal(eval.addon.Diagnostics.filterRows[4].reason, "metadata")
+equal(eval.addon.Diagnostics.filterRows[5].source, "unknown", "unknown source string not retained")
+equal(eval.addon.Diagnostics.filterRows[1].source, "Foo", "exact installed source category")
+equal(eval.addon.Diagnostics.filterRows[1].id, "transient", "only ID category retained")
+equal(eval.addon.Diagnostics.filterRows[1].time, "current")
+local beforeReport = #eval.addon.Diagnostics.filterRows
+eval.env.DEFAULT_CHAT_FRAME = {AddMessage = function() evaluate(addonRow("/aceconsole")) end}
+eval.env.SlashCmdList.NOWELCOME("report")
+equal(#eval.addon.Diagnostics.filterRows, beforeReport, "own report produces no filter evaluation rows")
+equal(eval.addon.Diagnostics.filterRows[3].count, 1, "own report does not increment existing evaluation count")
+eval.env.DEFAULT_CHAT_FRAME = nil
+local savedRecord = eval.addon.Diagnostics.RecordFilter
+eval.addon.Diagnostics.RecordFilter = function() error("diagnostic write failed") end
+equal(evaluate(addonRow("Foo")), false, "instrumentation error cannot change rejection")
+equal(evaluate(addonRow("Bar")), true, "instrumentation error cannot change acceptance")
+eval.addon.Diagnostics.RecordFilter = savedRecord
+local originalPolicy = eval.addon.Policy.IsAllowed
+eval.addon.Policy.IsAllowed = function() error("policy failed") end
+equal(evaluate(addonRow("Foo")), true, "filter error still fails open")
+equal(eval.addon.Diagnostics.filterRows[#eval.addon.Diagnostics.filterRows].reason, "error", "filter error reason captured")
+eval.addon.Policy.IsAllowed = originalPolicy
+local reasonOutput = #eval.output
+eval.env.SlashCmdList.NOWELCOME("report")
+for index = reasonOutput + 1, #eval.output do
+    local line = eval.output[index][1]
+    equal(line:find("secret-payload", 1, true), nil, "unknown source contents never printed")
+    equal(line:find("C:/private", 1, true), nil, "unknown path never printed")
+    if line:find("eval=", 1, true) then print("FILTER DIAGNOSTIC FIXTURE: " .. line) end
+end
+local savedNative = eval.env.ChatFrame1.AddMessage
+eval.addon.Diagnostics.filterRows[3].count = 1000000000
+evaluate(ace)
+equal(eval.addon.Diagnostics.filterRows[3].count, 1000000000, "evaluation counters saturate at bound")
+eval.env.ChatFrame1.AddMessage = function(self, ...) return savedNative(self, ...) end
+equal(eval.addon.GetStatus().owned, 1, "current native ownership count")
+equal(eval.addon.GetStatus().replaced, 1, "current native replacement count")
+eval.event("PLAYER_ENTERING_WORLD")
+eval.timer(15)
+local stoppedRows = #eval.addon.Diagnostics.filterRows
+evaluate(addonRow("Foo"))
+equal(#eval.addon.Diagnostics.filterRows, stoppedRows, "no evaluation rows after startup")
+equal(eval.addon.GetStatus().owned, 1, "stop preserves owned snapshot")
+equal(eval.addon.GetStatus().replaced, 1, "stop preserves replaced snapshot")
+eval.timer(60)
+equal(eval.addon.GetStatus().owned, 1, "fallback preserves first owned snapshot")
+equal(eval.addon.GetStatus().replaced, 1, "fallback preserves first replaced snapshot")
+equal(eval.addon.Build, "0.1.0-alpha.6", "status build identifies test artifact")
+local boundApi = chattyFixture()
+local boundedEval = boot({debug = true}, false, boundApi)
+local boundFilter = boundApi.callbacks["1_1"]
+for _, entry in ipairs(boundedEval.addon.ListAddons()) do
+    boundFilter(addonRow(entry.folder))
+    boundFilter(addonRow(entry.folder, 1000, "SYSTEM"))
+end
+equal(#boundedEval.addon.Diagnostics.filterRows, 32, "filter evaluation row cardinality capped")
+equal(boundedEval.addon.Diagnostics.filterOverflow > 0, true, "excess evaluation categories counted")
+local outputStart = #boundedEval.output
+boundedEval.env.SlashCmdList.NOWELCOME("report")
+equal(#boundedEval.output - outputStart <= 60, true, "full filter report remains bounded")
+for index = outputStart + 1, #boundedEval.output do
+    local line = boundedEval.output[index][1]
+    equal(line:find("private", 1, true), nil, "report contains no chat text")
+    equal(line:find("secret-payload", 1, true), nil, "report contains no unknown source contents")
+    equal(line:find("|", 1, true), nil, "report strips chat escape syntax")
+end
 print("PASS: " .. checks .. " assertions (Lua " .. _VERSION .. "); mock APIs only")

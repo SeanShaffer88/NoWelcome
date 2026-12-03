@@ -3,6 +3,8 @@ local Policy = addon.Policy
 local installed, wrappers = {}, {}
 local active, enteredWorld = false, false
 local started, deadline, stopReason, hookCount
+local lastOwned, lastReplaced = 0, 0
+addon.Build = "0.1.0-alpha.6"
 local events = CreateFrame("Frame")
 
 local function now()
@@ -17,6 +19,14 @@ local function record(source, hidden, reason)
     if addon.Diagnostics then pcall(addon.Diagnostics.Record, source, hidden, reason) end
 end
 
+local function ownership()
+    local owned, replaced = 0, 0
+    for _, item in ipairs(wrappers) do
+        if item.frame.AddMessage == item.wrapper then owned = owned + 1 else replaced = replaced + 1 end
+    end
+    return owned, replaced
+end
+
 function addon.GetStatus()
     local count, muted = 0, 0
     for folder in pairs(installed) do
@@ -24,7 +34,10 @@ function addon.GetStatus()
         if not Policy.IsAllowed(addon.db, folder) then muted = muted + 1 end
     end
     local current = now()
+    local owned, replaced = lastOwned, lastReplaced
+    if #wrappers > 0 then owned, replaced = ownership() end
     return { active = active, reason = stopReason or "startup", installed = count, muted = muted,
+        owned = owned, replaced = replaced,
         hooks = hookCount or 0, elapsed = current and started and math.max(0, current - started),
         deadline = started and deadline and deadline - started }
 end
@@ -52,6 +65,7 @@ end
 local function stop(reason)
     if not stopReason then stopReason = reason end
     active = false
+    if #wrappers > 0 then lastOwned, lastReplaced = ownership() end
     for _, item in ipairs(wrappers) do
         if item.frame.AddMessage == item.wrapper then item.frame.AddMessage = item.original end
     end
@@ -109,6 +123,7 @@ events:SetScript("OnEvent", function(_, event, loaded)
             addon.Chattynator.Init({ SessionStart = epoch,
                 IsActive = function() return active end,
                 IsReporting = function() return addon.reporting == true end,
+                IsInstalled = function(folder) return installed[folder] == true end,
                 IsMuted = function(folder) return installed[folder] == true and not Policy.IsAllowed(addon.db, folder) end })
         end
         addon.CreateSettings()

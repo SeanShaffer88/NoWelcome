@@ -30,4 +30,8 @@ Reports show bounded per-addon hidden/passed untyped frame-call counts and typed
 
 Status also shows Chattynator filter registration, separate unique hidden-row counts and decision-cap overflow. The report's replayprotected count identifies deliberately preserved native history/player-message paths. Adapter counts are separate from native frame-call counts.
 
-**Public release blocker:** remove Diagnostics.lua, its TOC entry, slash commands, Host integration and saved debug flag before public distribution. Diagnostics are temporary for this live test.
+The alpha.6 diagnostic build also prints up to 32 aggregate Chattynator **filter-evaluation** rows. Each row contains only the established accept/reject result, a fixed reason, type/event categories, an exact installed-addon folder or safe source category, transient/saved/invalid ID category, time category and active flag. Counts are evaluations, not messages or unique rows. Unknown source strings, actual IDs, message text and paths are not retained. Capture remains off unless debug is enabled and the normal startup window is active. Status identifies the build and reports how many native wrappers were still owned or replaced when startup stopped; this only observes replacement and does not rewrap anything.
+
+For the next test, enable debug, reload, then paste the full `/nowelcome status` and `/nowelcome report` output. This build gathers evidence for remaining notices; it does not change muting behavior.
+
+**Public release blocker:** remove Diagnostics.lua, its TOC entry, slash commands, saved debug flag, adapter evaluation instrumentation and native ownership-snapshot instrumentation before public distribution. Keep the normal Chattynator stable-ID filtering ledger. Diagnostics are temporary for this live test.

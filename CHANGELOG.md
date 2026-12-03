@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.0-alpha.6 — 2026-12-03
+
+- Added temporary bounded Chattynator filter-evaluation reason counts to identify remaining startup notices without retaining chat text, IDs or paths.
+- Added build identification and native wrapper ownership snapshots to diagnostic reports.
+- Muting rules, wrappers and startup timing are unchanged. This is an evidence-gathering build, pending live testing.
+
 ## 0.1.0-alpha.5 — 2026-12-03
 
 - Fixed Chattynator filtering across copied message rows, later redraws and its copy window by tracking bounded transient message IDs.
