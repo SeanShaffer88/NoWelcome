@@ -65,6 +65,7 @@ local function status()
     write(string.format("build=%s debug=%s startup=%s reason=%s installed=%d muted=%d hooks-installed=%d owned=%d replaced=%d",
         addon.Build or "unknown", tostring(addon.db.debug == true), state.active and "active" or "stopped",
         state.reason, state.installed, state.muted, state.hooks, state.owned, state.replaced))
+    write(string.format("guard-rebinds=%d generation-cap-frames=%d", state.rebinds, state.cappedFrames))
     if state.elapsed then
         write(string.format("elapsed=%.1fs deadline=%.1fs from start", state.elapsed, state.deadline))
     else

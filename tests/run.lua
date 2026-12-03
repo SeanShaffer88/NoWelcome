@@ -281,7 +281,7 @@ equal(debugReload.addon.Diagnostics.size, 100, "addon counter cardinality capped
 equal(debugReload.addon.Diagnostics.omitted, 10, "overflow aggregate")
 local boundedStart = #debugReload.output
 debugReload.env.SlashCmdList.NOWELCOME("report")
-equal(#debugReload.output - boundedStart <= 60, true, "report output bounded")
+equal(#debugReload.output - boundedStart <= 61, true, "report output bounded")
 for index = boundedStart + 1, #debugReload.output do
     equal(debugReload.output[index][1]:find("|", 1, true), nil, "addon labels remove chat escapes")
     equal(debugReload.output[index][1]:find("\n", 1, true), nil, "addon labels remove controls")
@@ -542,12 +542,12 @@ eval.timer(15)
 local stoppedRows = #eval.addon.Diagnostics.filterRows
 evaluate(addonRow("Foo"))
 equal(#eval.addon.Diagnostics.filterRows, stoppedRows, "no evaluation rows after startup")
-equal(eval.addon.GetStatus().owned, 1, "stop preserves owned snapshot")
-equal(eval.addon.GetStatus().replaced, 1, "stop preserves replaced snapshot")
+equal(eval.addon.GetStatus().owned, 2, "first world reconciliation restores outer ownership before stop")
+equal(eval.addon.GetStatus().replaced, 0, "stop preserves reconciled replacement snapshot")
 eval.timer(60)
-equal(eval.addon.GetStatus().owned, 1, "fallback preserves first owned snapshot")
-equal(eval.addon.GetStatus().replaced, 1, "fallback preserves first replaced snapshot")
-equal(eval.addon.Build, "0.1.0-alpha.6", "status build identifies test artifact")
+equal(eval.addon.GetStatus().owned, 2, "fallback preserves first owned snapshot")
+equal(eval.addon.GetStatus().replaced, 0, "fallback preserves first replaced snapshot")
+equal(eval.addon.Build, "0.1.0-alpha.7", "status build identifies test artifact")
 local boundApi = chattyFixture()
 local boundedEval = boot({debug = true}, false, boundApi)
 local boundFilter = boundApi.callbacks["1_1"]
@@ -559,11 +559,109 @@ equal(#boundedEval.addon.Diagnostics.filterRows, 32, "filter evaluation row card
 equal(boundedEval.addon.Diagnostics.filterOverflow > 0, true, "excess evaluation categories counted")
 local outputStart = #boundedEval.output
 boundedEval.env.SlashCmdList.NOWELCOME("report")
-equal(#boundedEval.output - outputStart <= 60, true, "full filter report remains bounded")
+equal(#boundedEval.output - outputStart <= 61, true, "full filter report remains bounded")
 for index = outputStart + 1, #boundedEval.output do
     local line = boundedEval.output[index][1]
     equal(line:find("private", 1, true), nil, "report contains no chat text")
     equal(line:find("secret-payload", 1, true), nil, "report contains no unknown source contents")
     equal(line:find("|", 1, true), nil, "report strips chat escape syntax")
 end
+local printers = {Host = true, ZSBT = true, Other = true}
+local printerPath = "Interface/AddOns/Host/Libs/AceConsole-3.0/AceConsole-3.0.lua:33"
+local producerPath = "Interface/AddOns/ZSBT/Core/Init.lua:2034"
+equal(P.Source(printerPath .. "\n" .. producerPath, printers, "!NoWelcome"), "ZSBT", "pure printer host is not producer")
+equal(P.Source(printerPath, printers, "!NoWelcome"), nil, "printer alone stays unknown")
+equal(P.Source(printerPath .. "\n" .. producerPath .. "\nInterface/AddOns/Other/Main.lua:1", printers, "!NoWelcome"), nil, "two actual producers remain ambiguous")
+equal(P.Source("Interface\\AddOns\\Host\\LIBS\\AceConsole-3.0\\AceConsole-3.0.lua:50\n" .. producerPath, printers, "!NoWelcome"), "ZSBT", "printer Libs case and separators normalize")
+equal(P.Source("[string \"Interface/AddOns/Host/Libs/AceConsole-3.0/AceConsole-3.0.lua\"]:33\n" .. producerPath, printers, "!NoWelcome"), "ZSBT", "quoted Lua stack path")
+equal(P.Source("Interface/AddOns/Host/Libs/AceConsole-3.0/AceConsole-3.0.luaExtra:33\n" .. producerPath, printers, "!NoWelcome"), nil, "near-match filename remains a real source")
+equal(P.Source("Interface/AddOns/Host/Libs/Other/Other.lua:33\n" .. producerPath, printers, "!NoWelcome"), nil, "other library paths never skipped")
+local dispatcherPath = "Interface/AddOns/Other/Libs/AceAddon-3.0/AceAddon-3.0.lua:497"
+equal(P.Source(dispatcherPath .. "\n" .. printerPath .. "\n" .. producerPath, printers, "!NoWelcome"), "ZSBT", "SDK host dispatch does not become producer")
+equal(P.Source(dispatcherPath, printers, "!NoWelcome"), nil, "SDK dispatcher alone stays unknown")
+equal(P.Source(dispatcherPath .. "\n" .. producerPath .. "\nInterface/AddOns/Host/Main.lua:1", printers, "!NoWelcome"), nil, "SDK skip preserves actual producer ambiguity")
+equal(P.Source("Interface/AddOns/Other/LIBS/AceAddon-3.0/AceAddon-3.0.lua:497\n" .. producerPath, printers, "!NoWelcome"), "ZSBT", "SDK Libs case handled")
+equal(P.Source("Interface/AddOns/Other/Libs/AceAddon-3.0/AceAddon-3.0.luaExtra:497\n" .. producerPath, printers, "!NoWelcome"), nil, "SDK near-match filename remains counted")
+local guard = boot({allowed = {Foo = false}, debug = true})
+local initialGuard = guard.env.ChatFrame1.AddMessage
+local posthookCalls = 0
+local foreignChain = function(self, ...)
+    local results = pack(initialGuard(self, ...))
+    posthookCalls = posthookCalls + 1
+    return unpack(results, 1, results.n)
+end
+guard.env.ChatFrame1.AddMessage = foreignChain
+guard.stack("Interface/AddOns/Foo/Main.lua:1")
+guard.env.ChatFrame1:AddMessage("muted before reconcile")
+equal(posthookCalls, 1, "late secure posthook runs despite initial inner rejection")
+equal(#guard.output, 0)
+guard.event("ADDON_LOADED", "Chattynator")
+equal(guard.addon.GetStatus().rebinds, 1, "late replacement reconciled on existing addon event")
+local outerGuard = guard.env.ChatFrame1.AddMessage
+guard.env.ChatFrame1:AddMessage("muted after reconcile")
+equal(posthookCalls, 1, "new outer rejection prevents foreign posthook entirely")
+equal(guard.addon.Diagnostics.addons.Foo.hidden, 2, "one native diagnostic decision per call")
+guard.event("ADDON_LOADED", "AnotherAddon")
+equal(guard.env.ChatFrame1.AddMessage, outerGuard, "unchanged outer owner is not wrapped again")
+equal(guard.addon.GetStatus().rebinds, 1)
+guard.stack("Interface/AddOns/Bar/Main.lua:1")
+local stackBefore = guard.stackCalls()
+local forwarded = pack(guard.env.ChatFrame1:AddMessage("allowed", nil, .2, nil, nil, nil, nil, "extra", nil))
+equal(guard.stackCalls() - stackBefore, 1, "older generations skip debugstack")
+equal(guard.addon.Diagnostics.addons.Bar.passed, 1, "older generations do not double count allowed calls")
+equal(forwarded.n, 3, "outer chain return arity")
+equal(forwarded[1], "forwarded")
+equal(forwarded[2], nil)
+equal(forwarded[3], 7)
+equal(guard.output[1].n, 9, "outer chain nil argument arity")
+equal(guard.output[1][8], "extra")
+stackBefore = guard.stackCalls()
+guard.env.ChatFrame1:AddMessage("typed player chat", 1, 1, 1, 1)
+equal(guard.stackCalls(), stackBefore, "typed chain never attributed")
+equal(guard.addon.Diagnostics.reasons.typed, 1, "typed only counted by current guard")
+guard.stack("Interface/AddOns/Leatrix_Plus/Leatrix_Plus.lua:13735")
+guard.env.ChatFrame1:AddMessage("protected history")
+equal(guard.addon.Diagnostics.reasons.replayprotected, 1, "outer guard preserves replay safety")
+guard.event("PLAYER_ENTERING_WORLD")
+equal(#guard.timers, 2, "reconciliation adds no timer")
+guard.timer(15)
+equal(guard.env.ChatFrame1.AddMessage, foreignChain, "stop restores latest captured foreign chain")
+guard.stack("Interface/AddOns/Foo/Main.lua:1")
+guard.env.ChatFrame1:AddMessage("after stop")
+equal(#guard.output, 4, "restored chain passes after stop")
+local firstWorld = boot({allowed = {Foo = false}})
+local firstInner = firstWorld.env.ChatFrame1.AddMessage
+local firstForeign = function(self, ...) return firstInner(self, ...) end
+firstWorld.env.ChatFrame1.AddMessage = firstForeign
+firstWorld.event("PLAYER_ENTERING_WORLD")
+equal(firstWorld.addon.GetStatus().rebinds, 1, "first world entry retries native ownership")
+local newest = function() return "newest" end
+firstWorld.env.ChatFrame1.AddMessage = newest
+firstWorld.timer(15)
+equal(firstWorld.env.ChatFrame1.AddMessage, newest, "stop never overwrites newer foreign owner")
+local capGuard = boot({allowed = {Foo = false}, debug = true})
+for index = 1, 32 do
+    local previous = capGuard.env.ChatFrame1.AddMessage
+    capGuard.env.ChatFrame1.AddMessage = function(self, ...) return previous(self, ...) end
+    capGuard.event("ADDON_LOADED", "Foreign" .. index)
+end
+equal(capGuard.addon.GetStatus().rebinds, 31, "32 generations include initial guard")
+equal(capGuard.addon.GetStatus().cappedFrames, 1, "generation cap reported once per frame")
+capGuard.stack("Interface/AddOns/Foo/Main.lua:1")
+stackBefore = capGuard.stackCalls()
+capGuard.env.ChatFrame1:AddMessage("cap fails open")
+equal(#capGuard.output, 1, "cap disables all existing frame guard generations")
+equal(capGuard.stackCalls(), stackBefore, "capped old generations do not attribute")
+capGuard.event("ADDON_LOADED", "AfterCap")
+equal(capGuard.addon.GetStatus().cappedFrames, 1, "cap diagnostic remains bounded")
+local combatGuard = boot({allowed = {Foo = false}})
+local combatInner = combatGuard.env.ChatFrame1.AddMessage
+local combatForeign = function(self, ...) return combatInner(self, ...) end
+combatGuard.env.ChatFrame1.AddMessage = combatForeign
+combatGuard.env.InCombatLockdown = function() return true end
+combatGuard.event("ADDON_LOADED", "LateInCombat")
+equal(combatGuard.env.ChatFrame1.AddMessage, combatForeign, "no wrapper edits in combat")
+equal(combatGuard.addon.GetStatus().rebinds, 0, "combat blocks reconciliation")
+combatGuard.event("PLAYER_REGEN_DISABLED")
+equal(combatGuard.env.ChatFrame1.AddMessage, combatForeign, "combat stop preserves foreign current method")
 print("PASS: " .. checks .. " assertions (Lua " .. _VERSION .. "); mock APIs only")

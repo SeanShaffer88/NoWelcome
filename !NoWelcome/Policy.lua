@@ -39,11 +39,17 @@ function Policy.Source(stack, installed, selfFolder)
     if type(stack) ~= "string" or #stack > 32768 then return nil, "invalid" end
     local source
     stack = stack:gsub("\\", "/")
-    for folder in stack:gmatch("[Ii]nterface/[Aa]dd[Oo]ns/([^/\n\r]+)/") do
-        if folder ~= selfFolder and not folder:match("^Blizzard_") then
-            if not installed[folder] then return nil, "uninstalled" end
-            if source and source ~= folder then return nil, "ambiguous" end
-            source = folder
+    for line in stack:gmatch("[^\n\r]+") do
+        local folder, path = line:match("[Ii]nterface/[Aa]dd[Oo]ns/([^/]+)/(.+)")
+        if folder then
+            local relative = path:match("^([^:%]\"]+)")
+            local infrastructure = relative and (relative:match("^[Ll][Ii][Bb][Ss]/AceConsole%-3%.0/AceConsole%-3%.0%.lua$")
+                or relative:match("^[Ll][Ii][Bb][Ss]/AceAddon%-3%.0/AceAddon%-3%.0%.lua$"))
+            if not infrastructure and folder ~= selfFolder and not folder:match("^Blizzard_") then
+                if not installed[folder] then return nil, "uninstalled" end
+                if source and source ~= folder then return nil, "ambiguous" end
+                source = folder
+            end
         end
     end
     return source, source and "identified" or "unknown"
