@@ -1,11 +1,33 @@
 -- TEMPORARY: remove this module, slash registration and saved debug flag before public release.
 local _, addon = ...
-local Diagnostics = { reasons = {}, addons = {}, size = 0, omitted = 0 }
+local Diagnostics = { reasons = {}, addons = {}, size = 0, omitted = 0, filterRows = {}, filterIndex = {}, filterOverflow = 0 }
 addon.Diagnostics = Diagnostics
 local reasonNames = { "typed", "unknown", "uninstalled", "invalid", "ambiguous", "stackerror", "replayprotected" }
 local function increment(value) return math.min((value or 0) + 1, 1000000000) end
 local function safeName(value)
     return tostring(value):gsub("[^%w _!.%-]", ""):sub(1, 64)
+end
+
+local filterReasons = { metadata = true, ["source-special"] = true, protected = true,
+    ["source-allowed-or-unknown"] = true, time = true, id = true, retained = true,
+    newhidden = true, postwindow = true, capacity = true, collision = true, error = true }
+
+function Diagnostics.RecordFilter(value)
+    if not addon.db or addon.db.debug ~= true or addon.reporting then return end
+    if not filterReasons[value.reason] then return end
+    local key = table.concat({value.result, value.reason, value.kind, value.event, value.source, value.id, value.time, tostring(value.active)}, "\031")
+    local row = Diagnostics.filterIndex[key]
+    if not row then
+        if #Diagnostics.filterRows >= 32 then
+            Diagnostics.filterOverflow = increment(Diagnostics.filterOverflow)
+            return
+        end
+        row = {result = value.result, reason = value.reason, kind = value.kind, event = value.event, source = value.source,
+            id = value.id, time = value.time, active = value.active, count = 0}
+        Diagnostics.filterRows[#Diagnostics.filterRows + 1] = row
+        Diagnostics.filterIndex[key] = row
+    end
+    row.count = increment(row.count)
 end
 
 function Diagnostics.Record(source, hidden, reason)
@@ -40,9 +62,9 @@ end
 
 local function status()
     local state = addon.GetStatus()
-    write(string.format("debug=%s startup=%s reason=%s installed=%d muted=%d hooks-installed=%d",
-        tostring(addon.db.debug == true), state.active and "active" or "stopped",
-        state.reason, state.installed, state.muted, state.hooks))
+    write(string.format("build=%s debug=%s startup=%s reason=%s installed=%d muted=%d hooks-installed=%d owned=%d replaced=%d",
+        addon.Build or "unknown", tostring(addon.db.debug == true), state.active and "active" or "stopped",
+        state.reason, state.installed, state.muted, state.hooks, state.owned, state.replaced))
     if state.elapsed then
         write(string.format("elapsed=%.1fs deadline=%.1fs from start", state.elapsed, state.deadline))
     else
@@ -70,6 +92,13 @@ local function report()
         write(string.format("addon=%s hidden=%d passed-untyped=%d", safeName(name), row.hidden, row.passed))
     end
     write(string.format("addon-rows-omitted=%d overflow-frame-calls=%d", math.max(0, #names - 20), Diagnostics.omitted))
+    write("Chattynator filter evaluations (not unique messages):")
+    for _, row in ipairs(Diagnostics.filterRows) do
+        local source = (row.source == "/aceconsole" or row.source == "/loadstring") and row.source or safeName(row.source)
+        write(string.format("eval=%d result=%s reason=%s type=%s event=%s source=%s id=%s time=%s active=%s",
+            row.count, row.result, row.reason, row.kind, row.event, source, row.id, row.time, tostring(row.active)))
+    end
+    write("filter-evaluation-overflow=" .. Diagnostics.filterOverflow)
 end
 
 function Diagnostics.Init()
