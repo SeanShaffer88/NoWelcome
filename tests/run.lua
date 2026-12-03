@@ -1,0 +1,173 @@
+local root = arg[1] or "!NoWelcome"
+local checks = 0
+local function equal(a, b, label)
+    checks = checks + 1
+    assert(a == b, (label or "check") .. ": expected " .. tostring(b) .. ", got " .. tostring(a))
+end
+local function pack(...) return { n = select("#", ...), ... } end
+local function boot(saved, combat)
+    local addon, frames, timers, output = {}, {}, {}, {}
+    local stack, failStack
+    local function widget()
+        local w = { scripts = {}, registered = {}, shown = true, text = "", checked = false }
+        function w:SetScript(k, v) self.scripts[k] = v end
+        function w:RegisterEvent(k) self.registered[k] = true end
+        function w:UnregisterEvent(k) self.registered[k] = nil end
+        function w:Hide() self.shown = false end
+        function w:Show() self.shown = true end
+        function w:SetText(v) self.text = v end
+        function w:GetText() return self.text end
+        function w:SetChecked(v) self.checked = v end
+        function w:GetChecked() return self.checked end
+        function w:ClearFocus() self.focus = false end
+        function w:SetHeight(v) self.height = v end
+        function w:SetScrollChild(v) self.child = v end
+        function w:SetVerticalScroll(v) self.scroll = v end
+        function w:CreateFontString() return widget() end
+        for _, name in ipairs({"SetPoint", "SetSize", "SetWidth", "SetJustifyH", "SetAutoFocus"}) do
+            w[name] = function() end
+        end
+        return w
+    end
+    local env = setmetatable({}, { __index = _G })
+    env._G = env
+    env.NoWelcomeDB = saved
+    env.NUM_CHAT_WINDOWS = 2
+    env.InCombatLockdown = function() return combat == true end
+    env.CreateFrame = function(_, _, _, template)
+        local w = widget()
+        if template == "InterfaceOptionsCheckButtonTemplate" then w.Text = widget() end
+        frames[#frames + 1] = w
+        return w
+    end
+    env.C_Timer = { After = function(delay, callback) timers[#timers + 1] = { delay = delay, callback = callback } end }
+    env.Settings = {
+        RegisterCanvasLayoutCategory = function(panel, name) return { panel = panel, name = name } end,
+        RegisterAddOnCategory = function(category) equal(category.name, "NoWelcome", "AddOns category registration") end,
+    }
+    local names = {{"!NoWelcome", "NoWelcome"}, {"Foo", "|cffffffffFoo|r"}, {"Bar", "Bar"}, {"Blizzard_Test", "Internal"}}
+    for i = 1, 25 do names[#names + 1] = {"Extra" .. i, "Extra " .. i} end
+    env.C_AddOns = {
+        GetNumAddOns = function() return #names end,
+        GetAddOnInfo = function(index) return unpack(names[index]) end,
+    }
+    env.debugstack = function()
+        if failStack then error("no stack") end
+        return stack
+    end
+    for i = 1, 2 do
+        env["ChatFrame" .. i] = { AddMessage = function(self, ...)
+            output[#output + 1] = pack(...)
+            return "forwarded", nil, 7
+        end }
+    end
+    local original = env.ChatFrame1.AddMessage
+    for _, file in ipairs({"Policy.lua", "Settings.lua", "Host.lua"}) do
+        local chunk = assert(loadfile(root .. "/" .. file))
+        setfenv(chunk, env)
+        chunk("!NoWelcome", addon)
+    end
+    local events = addon.events
+    local function event(name, ...)
+        if events.registered[name] then events.scripts.OnEvent(events, name, ...) end
+    end
+    event("ADDON_LOADED", "!NoWelcome")
+    return {
+        addon = addon, env = env, event = event, timers = timers, output = output, original = original,
+        stack = function(value, fails) stack, failStack = value, fails end,
+        timer = function(delay)
+            for _, t in ipairs(timers) do if t.delay == delay then t.callback(); return end end
+            error("timer absent " .. delay)
+        end,
+    }
+end
+
+local h = boot({ allowed = { Foo = false, Bar = true, Extra1 = "false" }, unrelated = 42 })
+local P = h.addon.Policy
+equal(h.env.NoWelcomeDB.unrelated, 42, "preserve saved fields")
+equal(P.IsAllowed(h.addon.db, "Foo"), false)
+equal(P.IsAllowed(h.addon.db, "Extra1"), true, "malformed choice")
+equal(P.IsAllowed(P.Open("broken"), "Foo"), true)
+equal(P.IsAllowed(P.Open({allowed = 3}), "Foo"), true)
+local installed = { Foo = true, Bar = true }
+equal(P.Source("Interface\\AddOns\\Foo\\Core.lua:2", installed, "!NoWelcome"), "Foo")
+equal(P.Source("Interface/AddOns/Foo/Core.lua:2\nInterface/AddOns/Foo/Main.lua:9", installed, "!NoWelcome"), "Foo")
+equal(P.Source("Interface/AddOns/Foo/Core.lua:2\nInterface/AddOns/Bar/Main.lua:9", installed, "!NoWelcome"), nil)
+equal(P.Source("Interface/AddOns/Unknown/Core.lua:2", installed, "!NoWelcome"), nil)
+equal(P.Source("Interface/AddOns/!NoWelcome/Host.lua:2\nInterface/AddOns/Blizzard_ChatFrameBase/Shared.lua:1", installed, "!NoWelcome"), nil)
+equal(P.Source(false, installed, "!NoWelcome"), nil)
+equal(P.Source(string.rep("x", 32769), installed, "!NoWelcome"), nil)
+h.stack("Interface/AddOns/Foo/Core.lua:2")
+h.env.ChatFrame1:AddMessage("welcome", 1, 1, 1)
+equal(#h.output, 0, "mute direct startup")
+for position = 5, 7 do
+    local values = {"game chat", 1, 1, 1}
+    values[position] = 0
+    h.env.ChatFrame1:AddMessage(unpack(values, 1, 7))
+end
+equal(#h.output, 3, "typed game/system messages")
+h.stack("Interface/AddOns/Bar/Core.lua:2")
+local returns = pack(h.env.ChatFrame1:AddMessage("allowed", nil, .3, nil, nil, nil, nil, "extra", nil))
+equal(returns.n, 3, "return arity")
+equal(returns[1], "forwarded")
+equal(returns[2], nil)
+equal(returns[3], 7)
+equal(h.output[4].n, 9, "forward argument arity")
+equal(h.output[4][3], .3)
+equal(h.output[4][8], "extra")
+equal(h.output[4][9], nil)
+h.stack(nil, true)
+h.env.ChatFrame1:AddMessage("unknown")
+equal(#h.output, 5, "stack errors fail open")
+h.stack("Interface/AddOns/Foo/Core.lua:2\nInterface/AddOns/Bar/Core.lua:3")
+h.env.ChatFrame1:AddMessage("ambiguous")
+equal(#h.output, 6)
+h.event("PLAYER_ENTERING_WORLD", false, true)
+h.event("PLAYER_ENTERING_WORLD", false, false)
+equal(#h.timers, 2, "one world timer")
+h.timer(15)
+equal(h.env.ChatFrame1.AddMessage, h.original, "restore original")
+h.stack("Interface/AddOns/Foo/Core.lua:2")
+h.env.ChatFrame1:AddMessage("after window")
+equal(#h.output, 7)
+h.timer(60)
+equal(h.env.ChatFrame1.AddMessage, h.original, "idempotent stop")
+
+local c = boot({allowed = {Foo = false}})
+local inner = c.env.ChatFrame1.AddMessage
+local outer = function(self, ...) return inner(self, ...) end
+c.env.ChatFrame1.AddMessage = outer
+c.event("PLAYER_REGEN_DISABLED")
+equal(c.env.ChatFrame1.AddMessage, outer, "preserve other addon wrapper")
+c.stack("Interface/AddOns/Foo/Main.lua:1")
+c.env.ChatFrame1:AddMessage("combat")
+equal(#c.output, 1, "chained wrapper passes after stop")
+local fallback = boot({allowed = {Foo = false}})
+fallback.timer(60)
+equal(fallback.env.ChatFrame1.AddMessage, fallback.original, "fallback timeout")
+local combat = boot({allowed = {Foo = false}}, true)
+equal(#combat.timers, 0, "no interception if combat at initialization")
+
+local ui = boot()
+equal(ui.addon.panel.name, "NoWelcome", "settings panel exists")
+ui.addon.panel.scripts.OnShow()
+equal(#ui.addon.rows, 27, "all installed third party rows")
+equal(ui.addon.rows[1].folder, "Bar", "alphabetical titles")
+equal(ui.addon.rows[1]:GetChecked(), true, "allow by default")
+ui.addon.rows[1]:SetChecked(false)
+ui.addon.rows[1].scripts.OnClick(ui.addon.rows[1])
+equal(ui.env.NoWelcomeDB.allowed.Bar, false, "checkbox persists")
+ui.addon.search:SetText("Foo")
+ui.addon.search.scripts.OnTextChanged()
+equal(ui.addon.rows[1].folder, "Foo", "search selects exact row")
+equal(ui.addon.rows[2].shown, false, "search hides unused rows")
+equal(ui.addon.scroll.scroll, 0, "search resets scroll")
+ui.addon.search:SetText("not found")
+ui.addon.search.scripts.OnTextChanged()
+equal(ui.addon.rows[1].shown, false, "empty results")
+ui.addon.search:SetText("")
+ui.addon.search.scripts.OnTextChanged()
+equal(ui.addon.scroll.child.height, 810, "scroll content exceeds viewport")
+local reloaded = boot(ui.env.NoWelcomeDB)
+equal(reloaded.addon.Policy.IsAllowed(reloaded.addon.db, "Bar"), false, "choices survive reload")
+print("PASS: " .. checks .. " assertions (Lua " .. _VERSION .. "); mock APIs only")

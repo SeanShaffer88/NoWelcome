@@ -1,0 +1,38 @@
+local _, addon = ...
+local Policy = {}
+addon.Policy = Policy
+
+function Policy.Open(saved)
+    local db = type(saved) == "table" and saved or {}
+    -- Keep unfamiliar fields; malformed allow choices always fail open.
+    if type(db.allowed) ~= "table" then db.allowed = {} end
+    if db.schema == nil then db.schema = 1 end
+    return db
+end
+
+function Policy.IsAllowed(db, folder)
+    return db.allowed[folder] ~= false
+end
+
+function Policy.SetAllowed(db, folder, allowed)
+    if type(folder) == "string" and type(allowed) == "boolean" then
+        db.allowed[folder] = allowed
+    end
+end
+
+function Policy.Source(stack, installed, selfFolder)
+    if type(stack) ~= "string" or #stack > 32768 then return nil end
+    local source
+    stack = stack:gsub("\\", "/")
+    for folder in stack:gmatch("[Ii]nterface/[Aa]dd[Oo]ns/([^/\n\r]+)/") do
+        if folder ~= selfFolder and not folder:match("^Blizzard_") then
+            if not installed[folder] or (source and source ~= folder) then return nil end
+            source = folder
+        end
+    end
+    return source
+end
+
+function Policy.ShouldHide(db, active, source)
+    return active == true and source ~= nil and not Policy.IsAllowed(db, source)
+end

@@ -1,0 +1,13 @@
+name: Offline Checks
+on: [push, pull_request]
+jobs:
+  lua51:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Lua 5.1 From Ubuntu
+        run: sudo apt-get update && sudo apt-get install -y lua5.1
+      - name: Check Syntax
+        run: find '!NoWelcome' tests -name '*.lua' -print0 | xargs -0 -n1 luac5.1 -p
+      - name: Run Trusted Mock Harness
+        run: lua5.1 tests/run.lua '!NoWelcome'
