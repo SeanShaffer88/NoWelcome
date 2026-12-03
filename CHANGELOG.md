@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.0-alpha.4 — 2026-12-03
+
+- Added optional Chattynator display filters to cover its independent chat rendering path.
+- Preserved known history/player-message replay sources and kept ambiguous sources allowed.
+- Refined native Settings layout with counts, clearer grouping, folder hints and a responsive list.
+- Added separate adapter diagnostics. Real-client retesting and other chat-addon live tests remain pending.
+
 ## 0.1.0-alpha.3 — 2026-12-03
 
 - Added temporary opt-in local startup diagnostics through `/nowelcome` commands.

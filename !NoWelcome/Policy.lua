@@ -20,6 +20,21 @@ function Policy.SetAllowed(db, folder, allowed)
     end
 end
 
+-- Chattynator metadata has no originating file, so protect these history sources conservatively.
+function Policy.IsProtectedSource(folder)
+    return folder == "Leatrix_Plus" or folder == "EnhanceQoLChatSocial" or folder == "BasicChatMods"
+end
+
+function Policy.IsReplaySource(stack)
+    if type(stack) ~= "string" or #stack > 32768 then return false end
+    stack = stack:gsub("\\", "/")
+    for path in stack:gmatch("[Ii]nterface/[Aa]dd[Oo]ns/([^\n\r]+)") do
+        if path:match("^Leatrix_Plus/") or path:match("^EnhanceQoLChatSocial/ChatIM/ChannelHistory%.lua[:\"]")
+            or path:match("^BasicChatMods/gmotd%.lua[:\"]") then return true end
+    end
+    return false
+end
+
 function Policy.Source(stack, installed, selfFolder)
     if type(stack) ~= "string" or #stack > 32768 then return nil, "invalid" end
     local source

@@ -5,7 +5,7 @@ local function equal(a, b, label)
     assert(a == b, (label or "check") .. ": expected " .. tostring(b) .. ", got " .. tostring(a))
 end
 local function pack(...) return { n = select("#", ...), ... } end
-local function boot(saved, combat)
+local function boot(saved, combat, chatty, extraNames)
     local addon, frames, timers, output = {}, {}, {}, {}
     local stack, failStack, stackCalls = nil, nil, 0
     local function widget()
@@ -21,10 +21,15 @@ local function boot(saved, combat)
         function w:GetChecked() return self.checked end
         function w:ClearFocus() self.focus = false end
         function w:SetHeight(v) self.height = v end
+        function w:SetSize(width, height) self.width, self.height = width, height end
+        function w:SetWidth(v) self.width = v end
+        function w:GetWidth() return self.width or 420 end
+        function w:SetWordWrap(value) self.wordWrap = value end
         function w:SetScrollChild(v) self.child = v end
         function w:SetVerticalScroll(v) self.scroll = v end
         function w:CreateFontString() return widget() end
-        for _, name in ipairs({"SetPoint", "SetSize", "SetWidth", "SetJustifyH", "SetAutoFocus"}) do
+        function w:CreateTexture() return widget() end
+        for _, name in ipairs({"SetPoint", "SetJustifyH", "SetAutoFocus", "ClearAllPoints", "SetColorTexture"}) do
             w[name] = function() end
         end
         return w
@@ -34,6 +39,8 @@ local function boot(saved, combat)
     env.NoWelcomeDB = saved
     env.SlashCmdList = {}
     env.GetTime = function() return 100 end
+    env.time = function() return 1000 end
+    env.Chattynator = chatty
     env.NUM_CHAT_WINDOWS = 2
     env.InCombatLockdown = function() return combat == true end
     env.CreateFrame = function(_, _, _, template)
@@ -49,6 +56,7 @@ local function boot(saved, combat)
     }
     local names = {{"!NoWelcome", "NoWelcome"}, {"Foo", "|cffffffffFoo|r"}, {"Bar", "Bar"}, {"Blizzard_Test", "Internal"}}
     for i = 1, 25 do names[#names + 1] = {"Extra" .. i, "Extra " .. i} end
+    for _, name in ipairs(extraNames or {}) do names[#names + 1] = {name, name} end
     env.C_AddOns = {
         GetNumAddOns = function() return #names end,
         GetAddOnInfo = function(index) return unpack(names[index]) end,
@@ -65,7 +73,7 @@ local function boot(saved, combat)
         end }
     end
     local original = env.ChatFrame1.AddMessage
-    for _, file in ipairs({"Policy.lua", "Diagnostics.lua", "Settings.lua", "Host.lua"}) do
+    for _, file in ipairs({"Policy.lua", "Diagnostics.lua", "Chattynator.lua", "Settings.lua", "Host.lua"}) do
         local chunk = assert(loadfile(root .. "/" .. file))
         setfenv(chunk, env)
         chunk("!NoWelcome", addon)
@@ -171,7 +179,15 @@ ui.addon.search.scripts.OnTextChanged()
 equal(ui.addon.rows[1].shown, false, "empty results")
 ui.addon.search:SetText("")
 ui.addon.search.scripts.OnTextChanged()
-equal(ui.addon.scroll.child.height, 810, "scroll content exceeds viewport")
+equal(ui.addon.scroll.child.height, 972, "scroll content exceeds viewport")
+equal(ui.addon.counts.text, "27 Addons · 1 Muted", "muted count updates")
+equal(ui.addon.showing.text, "Showing 27 of 27", "visible count updates")
+ui.addon.scroll.scripts.OnSizeChanged(ui.addon.scroll, 360)
+equal(ui.addon.scroll.child.width, 348, "list width follows viewport")
+equal(ui.addon.rows[1].Text.wordWrap, false, "long addon titles stay on one line")
+equal(ui.addon.rows[1].hint.wordWrap, false, "long folder hints stay on one line")
+equal(ui.addon.rows[1].Text.height, 16, "title height fits row")
+equal(ui.addon.rows[1].hint.height, 12, "hint height fits row")
 local reloaded = boot(ui.env.NoWelcomeDB)
 equal(reloaded.addon.Policy.IsAllowed(reloaded.addon.db, "Bar"), false, "choices survive reload")
 local bulk = boot({allowed = {Bar = true, Foo = true, Stale = false, ["!NoWelcome"] = false, Blizzard_Test = true}, other = 73})
@@ -265,7 +281,7 @@ equal(debugReload.addon.Diagnostics.size, 100, "addon counter cardinality capped
 equal(debugReload.addon.Diagnostics.omitted, 10, "overflow aggregate")
 local boundedStart = #debugReload.output
 debugReload.env.SlashCmdList.NOWELCOME("report")
-equal(#debugReload.output - boundedStart <= 25, true, "report output bounded")
+equal(#debugReload.output - boundedStart <= 26, true, "report output bounded")
 for index = boundedStart + 1, #debugReload.output do
     equal(debugReload.output[index][1]:find("|", 1, true), nil, "addon labels remove chat escapes")
     equal(debugReload.output[index][1]:find("\n", 1, true), nil, "addon labels remove controls")
@@ -285,4 +301,141 @@ faulty.env.DEFAULT_CHAT_FRAME = nil
 faulty.stack("Interface/AddOns/Foo/Main.lua:1")
 faulty.env.ChatFrame1:AddMessage("still hidden after reporting failure")
 equal(#faulty.output, 1, "filter remains active after report failure")
+local function chattyFixture(windows)
+    local api, callbacks = {}, {}
+    local state = { API = api, callbacks = callbacks, failAdd = false, failWindows = false }
+    api.GetWindowsAndTabs = function()
+        if state.failWindows then error("API not ready") end
+        return windows or {{"General", "Other"}}
+    end
+    api.AddFilter = function(callback, windowIndex, tabIndex)
+        if state.failAdd then error("registration not ready") end
+        callbacks[windowIndex .. "_" .. tabIndex] = callback
+    end
+    return state
+end
+local function addonRow(source, timestamp, kind, event)
+    return {text = "private addon text", timestamp = timestamp or 1000,
+        typeInfo = {type = kind or "ADDON", event = event or "NONE", source = source}}
+end
+local chatty = chattyFixture()
+local adapted = boot({allowed = {Foo = false}}, false, chatty)
+local filter = chatty.callbacks["1_1"]
+equal(type(filter), "function", "Chatty public filter registered")
+equal(adapted.addon.Chattynator.GetStatus().filters, 2, "one filter per tab")
+local raw = addonRow("Foo")
+local native = adapted.env.ChatFrame1.AddMessage
+local accepted
+adapted.env.ChatFrame1.AddMessage = function(self, ...)
+    native(self, ...)
+    -- Reproduce secure posthook behavior: it executes despite an early native return.
+    accepted = filter(raw)
+end
+adapted.stack("Interface/AddOns/Foo/Main.lua:1")
+adapted.env.ChatFrame1:AddMessage("private addon text")
+equal(#adapted.output, 0, "native path suppresses original")
+equal(accepted, false, "Chatty posthook display independently filtered")
+equal(raw.text, "private addon text", "adapter does not mutate backing data")
+equal(chatty.callbacks["1_2"](raw), false, "same row filtered across tabs")
+equal(adapted.addon.Chattynator.GetStatus().hidden, 1, "unique rows not frame calls")
+equal(filter(addonRow("Foo", 999)), true, "prior session history preserved")
+equal(filter(addonRow("Bar")), true, "allowed addon passes")
+equal(filter(addonRow("Unknown")), true, "unknown source passes")
+equal(filter(addonRow("/aceconsole")), true, "shared AceConsole source passes")
+equal(filter(addonRow("/loadstring")), true, "loadstring source passes")
+equal(filter(addonRow("!NoWelcome")), true, "self source passes")
+equal(filter(addonRow("Blizzard_Test")), true, "Blizzard source passes")
+equal(filter(addonRow("Foo", 1000, "SYSTEM")), true, "system rows pass")
+equal(filter(addonRow("Foo", 1000, "CHAT")), true, "player rows pass")
+equal(filter(addonRow("Foo", 1000, "ADDON", "CHAT_MSG_SAY")), true, "typed events pass")
+equal(filter({timestamp = "invalid", typeInfo = raw.typeInfo}), true, "malformed timestamp passes")
+equal(filter(false), true, "malformed raw row passes")
+equal(filter({timestamp = 1000}), true, "missing metadata passes")
+adapted.event("ADDON_LOADED", "Chattynator")
+equal(adapted.addon.Chattynator.GetStatus().filters, 2, "registration deduplicated")
+equal(#adapted.timers, 1, "adapter adds no timer")
+equal(adapted.addon.GetStatus().hooks, 2, "adapter adds no native hook")
+adapted.event("PLAYER_ENTERING_WORLD")
+adapted.timer(15)
+equal(filter(raw), false, "retained startup decision survives redraw after stop")
+equal(filter(addonRow("Foo")), true, "new post-startup row passes")
+raw.typeInfo.type = "SYSTEM"
+equal(filter(raw), true, "typed guard precedes retained decision")
+raw.typeInfo.type = "ADDON"
+local late = boot({allowed = {Foo = false}})
+equal(late.addon.Chattynator.GetStatus().registered, false, "absent optional addon untouched")
+local retry = chattyFixture()
+retry.failWindows = true
+late.env.Chattynator = retry
+late.event("ADDON_LOADED", "Chattynator")
+equal(late.addon.Chattynator.GetStatus().filters, 0, "unready enumeration retryable")
+retry.failWindows, retry.failAdd = false, true
+late.event("ADDON_LOADED", "Other")
+equal(late.addon.Chattynator.GetStatus().filters, 0, "failed AddFilter not marked registered")
+retry.failAdd = false
+late.event("PLAYER_ENTERING_WORLD")
+equal(late.addon.Chattynator.GetStatus().filters, 2, "first world entry retries readiness")
+local cappedApi = chattyFixture({{}})
+local manyTabs = {}
+for index = 1, 150 do manyTabs[index] = "Tab" .. index end
+cappedApi.API.GetWindowsAndTabs = function() return {manyTabs} end
+local capped = boot({allowed = {Foo = false}}, false, cappedApi)
+equal(capped.addon.Chattynator.GetStatus().filters, 128, "filter pairs capped")
+local cappedFilter = cappedApi.callbacks["1_1"]
+local weak = setmetatable({}, {__mode = "v"})
+do
+    local transient = addonRow("Foo")
+    weak[1] = transient
+    equal(cappedFilter(transient), false)
+end
+collectgarbage("collect")
+equal(weak[1], nil, "retained decisions do not strongly retain raw chat rows")
+for index = 1, 4095 do cappedFilter(addonRow("Foo")) end
+equal(capped.addon.Chattynator.GetStatus().hidden, 4096, "unique decision count capped")
+equal(cappedFilter(addonRow("Foo")), true, "decision overflow fails open")
+equal(capped.addon.Chattynator.GetStatus().overflow, 1)
+late.addon.Policy.IsAllowed = function() error("policy unavailable") end
+equal(retry.callbacks["1_1"](addonRow("Foo")), true, "adapter callback errors fail open")
+equal(P.IsReplaySource("Interface/AddOns/EnhanceQoLChatSocial/ChatIM/ChannelHistory.lua:2009"), true)
+equal(P.IsReplaySource("Interface\\AddOns\\BasicChatMods\\gmotd.lua:19"), true)
+equal(P.IsReplaySource("Interface/AddOns/Leatrix_Plus/Leatrix_Plus.lua:13735"), true)
+equal(P.IsReplaySource("Interface/AddOns/BasicChatMods/Other.lua:19"), false, "other Basic paths not exempt")
+equal(P.IsReplaySource("Interface/AddOns/EnhanceQoLChatSocial/Other.lua:1"), false, "other EQOL paths not exempt")
+equal(P.IsReplaySource("Interface/AddOns/BasicChatMods/gmotd.luaExtra:19"), false, "replay filename exact")
+equal(P.Source("Interface/AddOns/Foo/Core.lua:2\nInterface/AddOns/Prat-3.0/addon/addon.lua:750", {Foo = true, ["Prat-3.0"] = true}, "!NoWelcome"), nil, "Prat cross-addon ambiguity remains fail open")
+local protectedNames = {"Leatrix_Plus", "EnhanceQoLChatSocial", "BasicChatMods"}
+local replayChatty = chattyFixture()
+local replay = boot({allowed = {Leatrix_Plus = false, EnhanceQoLChatSocial = false, BasicChatMods = false}, debug = true}, false, replayChatty, protectedNames)
+for _, path in ipairs({"Leatrix_Plus/Leatrix_Plus.lua:13735", "EnhanceQoLChatSocial/ChatIM/ChannelHistory.lua:2009", "BasicChatMods/gmotd.lua:19"}) do
+    replay.stack("Interface/AddOns/" .. path)
+    replay.env.ChatFrame1:AddMessage("historical player chat or game MOTD")
+end
+equal(#replay.output, 3, "known replay/game sources preserved when muted")
+equal(replay.addon.Diagnostics.reasons.replayprotected, 3, "protected replay reason counted")
+for _, name in ipairs(protectedNames) do
+    equal(replayChatty.callbacks["1_1"](addonRow(name)), true, "metadata-only protected chat source passes")
+end
+replay.stack("Interface/AddOns/BasicChatMods/Other.lua:1")
+replay.env.ChatFrame1:AddMessage("unprotected own startup notice")
+equal(#replay.output, 3, "Basic own notices outside replay file still follow native choice")
+local history = {}
+local backFill = function(value) history[#history + 1] = value end
+replay.env.ChatFrame1.BackFillMessage = backFill
+replay.env.ChatFrame1.historyBuffer = {PushBack = backFill, PushFront = backFill}
+backFill("old Prat scrollback")
+replay.env.ChatFrame1.historyBuffer.PushFront("old Basic buffer history")
+equal(replay.env.ChatFrame1.BackFillMessage, backFill, "Prat backfill remains unhooked")
+equal(#history, 2, "direct history buffer operations remain intact")
+local forwarding = boot({allowed = {Foo = true}})
+local innerForward = forwarding.env.ChatFrame1.AddMessage
+local postprocessed = 0
+forwarding.env.ChatFrame1.AddMessage = function(self, ...)
+    local value = innerForward(self, ...)
+    postprocessed = postprocessed + 1
+    return value
+end
+forwarding.stack("Interface/AddOns/Foo/Core.lua:2")
+forwarding.env.ChatFrame1:AddMessage("allowed forwarded notice")
+equal(#forwarding.output, 1, "representative Prat forwarding preserves allowed output")
+equal(postprocessed, 1, "representative Basic postprocessor still executes")
 print("PASS: " .. checks .. " assertions (Lua " .. _VERSION .. "); mock APIs only")
