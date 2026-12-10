@@ -1,4 +1,10 @@
-# NoWelcome 0.1.0
+# NoWelcome
+
+Choose which WoW: Forever add-ons may post chat messages when you sign in.
+
+Download the add-on ZIP. Close WoW before replacing the old add-on folder.
+
+[Downloads](https://github.com/SeanShaffer88/NoWelcome/releases)
 
 Choose which addons may show startup chat messages in WoW Forever (Interface 16001).
 
