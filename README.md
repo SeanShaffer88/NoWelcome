@@ -2,6 +2,10 @@
 
 Choose which WoW: Forever add-ons may post chat messages when you sign in.
 
+**On this page:** [Start here](#start-here) · [Guide](#help-and-reference)
+
+## Start here
+
 Download the add-on ZIP. Close WoW before replacing the old add-on folder.
 
 [Downloads](https://github.com/SeanShaffer88/NoWelcome/releases)
@@ -19,6 +23,11 @@ Checked means allowed. Uncheck an addon to mute identifiable startup messages, o
 
 The native panel includes search, scrolling, addon/muted counts, visible-result counts and folder hints when display names differ.
 
+## Help and reference
+
+<details>
+<summary>Usage and troubleshooting</summary>
+
 ## Behavior And Limits
 
 Filtering ends 15 seconds after first world entry, 60 seconds after initialization, or on combat entry, whichever comes first. Other notices from muted addons may also be hidden during that window. Unknown or ambiguous sources and typed player/game/system messages pass through. Earlier messages, custom chat frames, cached original methods and messages outside startup may escape.
@@ -29,6 +38,11 @@ Known history/player-message sources remain protected even when unchecked: nativ
 
 NoWelcome uses no external runtime libraries, polling, telemetry or network calls. WoW stores account choices in NoWelcomeDB through its normal SavedVariables mechanism. Removing the addon does not remove that saved file.
 
+</details>
+
+<details>
+<summary>Build, tests and automation</summary>
+
 ## Verification
 
 The 0.1.0 package has local Lua 5.1 syntax, functional mock and static packaging checks. Earlier alpha.11 core tests observed selected startup filtering with Chattynator, Prat, BasicChatMods, BetterForeverChat and Lingo. Lingo's counter readback used a temporary typed own-report relay. Those observations do not certify every addon feature, combat/taint behavior, performance or all UI scales and keyboard paths. No fresh in-game check of the diagnostic-free 0.1.0 package was run.
@@ -38,3 +52,5 @@ Temporary diagnostics, `/nowelcome` commands and status counters have been remov
 Reviewed UI source: Forever 1.60.1 (71139), commit d9c22e32cb240afb82bb2ecefbb78ef935333f59. The installed client's exact build was not inspected. See [verification evidence](docs/VERIFICATION.md).
 
 Run trusted offline mocks from the repository root with `lua5.1 tests/run.lua !NoWelcome`; check Lua syntax with `luac5.1 -p`. The HTML mockup is illustrative, not a game screenshot.
+
+</details>
