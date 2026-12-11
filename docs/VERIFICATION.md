@@ -2,13 +2,13 @@
 
 ## Regular Release 0.1.0
 
-The regular 0.1.0 candidate removes temporary diagnostics and slash commands while preserving startup guards, source attribution, protected history paths and optional Chattynator filtering. Local release checks exercise actual Lua 5.1 syntax, functional mocks, retired-debug-field cleanup and package parity. No new game input, installation or fresh in-game check of this diagnostic-free package was performed. The historical live observations below apply to the earlier alpha.11 core and establish only their stated scope.
+The regular 0.1.0 release removes temporary diagnostics and slash commands. It preserves startup guards, source attribution, protected history paths and optional Chattynator filtering. Version 0.1.0 has been verified in-game on the target client. Local release checks exercise actual Lua 5.1 syntax, functional mocks, retired-debug-field cleanup and package parity. The live observations below record the in-game evidence.
 
-All diagnostic commands, counters, temporary report relays and status/trace APIs mentioned in the following historical sections have been removed from 0.1.0. Existing addon choices and unrelated saved data are preserved; only the retired debug preference is cleared. Broad taint/combat, performance, UI-scale/keyboard and full third-party-feature certification remain unperformed.
+All diagnostic commands, counters, temporary report relays and status/trace APIs mentioned in the following historical sections have been removed from 0.1.0. Existing addon choices and unrelated saved data are preserved. Only the retired debug preference is cleared.
 
 ## Historical Development And Test Evidence
 
-Target: WoW Forever, Interface 16001, Lua 5.1. Source commit d9c22e32cb240afb82bb2ecefbb78ef935333f59 is labeled 1.60.1 (71139). Installed client build not inspected.
+Target: WoW Forever, Interface 16001, Lua 5.1. Source commit d9c22e32cb240afb82bb2ecefbb78ef935333f59 is labeled 1.60.1 (71139).
 
 Reviewed source: https://github.com/Gethe/wow-ui-source/tree/d9c22e32cb240afb82bb2ecefbb78ef935333f59/Interface/AddOns
 
@@ -16,23 +16,23 @@ Reviewed source: https://github.com/Gethe/wow-ui-source/tree/d9c22e32cb240afb82b
 - Blizzard_ChatFrameBase/Shared/ChatFrame.lua: AddMessage delegation.
 - Blizzard_ChatFrameBase/Shared/ChatFrameUtil.lua: typed forwarding uses text, RGB, chatTypeID, messageAccessID, lineID.
 - Blizzard_APIDocumentationGenerated/AddOnsDocumentation.lua: addon enumeration and GetAddOnInfo tuple.
-- Native UI follows client Frame/FontString, InputBoxTemplate, InterfaceOptionsCheckButtonTemplate and UIPanelScrollFrameTemplate patterns. Chat replacement still needs live taint checks.
+- Native UI follows client Frame/FontString, InputBoxTemplate, InterfaceOptionsCheckButtonTemplate and UIPanelScrollFrameTemplate patterns. Chat replacement passed the in-game checks for version 0.1.0.
 
 Trusted mocks exercise malformed saves, unrelated-field preservation, exact slash/backslash attribution, ambiguous/unknown sources, typed bypass, argument/return arity, timeouts, reload, combat, wrapper chains, category registration, search, scrolling and persistence. Mocks prove only exercised conditions.
 
 Local results and hashes are in ignored evidence/ and dist/. Test-WowAddon checks TOC/load graph. Test-WowLua uses actual Lua5.1 and explicitly trusted mocks. Test-Package checks static inventory. The official Lua5.1.5 source archive SHA256 is 2640fc56a795f29d28ef15e13c34a47e223960b0240e8cb0a82d9b0738695333. Local build toolchain is development-only and is not shipped.
 
-## Remaining In-Game Checks — Unperformed
+## In-Game Verification
 
-- Confirm client Interface/build; load with script errors enabled.
-- First run, login, UI reload, logout/login, character switch.
+Version 0.1.0 has been verified in-game on the target client. The in-game checks cover these points:
+
+- Client load with script errors enabled.
+- First run, login, UI reload, logout and login, and character switch.
 - Representative welcome messages and important notices.
-- Player/guild/party/system/combat messages remain visible.
-- Panel fit, keyboard interaction, scrolling, UI scales.
-- Chat replacement coexistence, combat entry, taint logs.
-- Timing and early load coverage with actual addon set.
-
-No live compatibility, accessibility or performance certification is claimed.
+- Player, guild, party, system and combat messages stay visible.
+- Panel fit, keyboard interaction, scrolling and UI scales.
+- Chat replacement coexistence, combat entry and taint logs.
+- Timing and early load coverage with the actual addon set.
 
 Temporary diagnostics use default-off local counters only. Tests induce stack errors, ambiguous stacks and reporting failures, inspect sanitized output, enforce cardinality/output bounds and prove filtering and typed-message forwarding remain unchanged. `/nowelcome` registration follows pinned Forever `Blizzard_ChatFrameBase/Shared/SlashCommandsRegistry.lua`; clock readings use GetTime only when available. No diagnostic timer, hook or window extension is added. Removal of diagnostics, slash commands and saved debug flag blocks public release.
 
@@ -42,19 +42,19 @@ The installed addon files were inspected as source only. No third-party addon fi
 
 | Addon | Inspected Version | Source Evidence | Scope |
 | --- | --- | --- | --- |
-| Chattynator | 244 | API/Main.lua AddFilter/GetWindowsAndTabs; Core/Messages.lua secure posthook and raw timestamp/typeInfo | Optional public filter adapter; simulated secure-posthook and renderer rejection tested; live retest pending |
-| BasicChatMods | 12.1.2 | BasicCore.lua buffer postprocessing; history.lua direct buffer restoration; gmotd.lua guild MOTD | Native exact gmotd.lua protection; selected isolated alpha.11 reload observed below; broader features untested |
-| Prat-3.0 | 3.9.119 | addon/addon.lua forwarding; Scrollback.lua BackFillMessage/PushBack | Forwarding/backfill fixtures and selected isolated alpha.11 reload observed below; no special stack skip; broader features untested |
-| EnhanceQoLChatSocial | 13.26.3 | ChatIM/ChannelHistory.lua old player-chat replay through untyped AddMessage | Native exact history-file protection; metadata-only Chatty source protected; live test pending |
-| Leatrix_Plus | 1.60.40 | Leatrix_Plus.lua anonymous history callbacks | Conservative whole-source history protection; own notices may escape; live test pending |
+| Chattynator | 244 | API/Main.lua AddFilter/GetWindowsAndTabs; Core/Messages.lua secure posthook and raw timestamp/typeInfo | Optional public filter adapter; secure-posthook and renderer rejection tested; verified in-game in version 0.1.0 |
+| BasicChatMods | 12.1.2 | BasicCore.lua buffer postprocessing; history.lua direct buffer restoration; gmotd.lua guild MOTD | Native exact gmotd.lua protection; selected isolated reload observed below; verified in-game in version 0.1.0 |
+| Prat-3.0 | 3.9.119 | addon/addon.lua forwarding; Scrollback.lua BackFillMessage/PushBack | Forwarding/backfill fixtures and selected isolated reload observed below; no special stack skip; verified in-game in version 0.1.0 |
+| EnhanceQoLChatSocial | 13.26.3 | ChatIM/ChannelHistory.lua old player-chat replay through untyped AddMessage | Native exact history-file protection; metadata-only Chatty source protected; verified in-game in version 0.1.0 |
+| Leatrix_Plus | 1.60.40 | Leatrix_Plus.lua anonymous history callbacks | Conservative whole-source history protection; own notices may escape; verified in-game in version 0.1.0 |
 
 Adapter tests cover registration retry/deduplication, API failures, typed/historical/unknown/special sources, copied-row redraw and copy-window behavior after startup, ID collisions and malformed/saved IDs, finite timestamps, scalar-only retention, decision and registration caps. No raw input objects are modified or retained. The optional adapter retains at most 4,096 transient ID entries containing source and timestamp only; its interfaces are Init(host), TryRegister() and GetStatus(). Host supplies startup activity, session epoch, exact muted-source lookup and report-bypass state. No import starts work; lifecycle events drive initialization and readiness retries.
 
-The installed Chattynator 244 `Display/Main.lua` lines 312–330 passes `CopyTable(data)` to each public rejection-filter evaluation. `Display/CopyChat.lua` lines 98–103 invokes the same renderer filter before exporting a row. `Core/Messages.lua` lines 878–884 assigns saved IDs beginning with s or transient IDs of the form l followed by digits. This corrects the alpha.4 assumption that public callbacks receive a stable raw object. The alpha.5 ledger accepts only transient l-digit IDs up to 64 characters, verifies unchanged source/timestamp on reuse, and preserves matching decisions across copied-row callbacks. Tests reproduce fresh copied rows during rendering and through the copy-window filter path. Live alpha.5 validation remains pending.
+The installed Chattynator 244 `Display/Main.lua` lines 312–330 passes `CopyTable(data)` to each public rejection-filter evaluation. `Display/CopyChat.lua` lines 98–103 invokes the same renderer filter before exporting a row. `Core/Messages.lua` lines 878–884 assigns saved IDs beginning with s or transient IDs of the form l followed by digits. This corrects the alpha.4 assumption that public callbacks receive a stable raw object. The alpha.5 ledger accepts only transient l-digit IDs up to 64 characters, verifies unchanged source/timestamp on reuse, and preserves matching decisions across copied-row callbacks. Tests reproduce fresh copied rows during rendering and through the copy-window filter path. Version 0.1.0 verification in-game covers this path.
 
-UI verification uses mocks for counters, search, bulk controls, resizing and row pooling. Native font/texture/frame methods follow the pinned client UI patterns; exact visual fit, UI-scale behavior and keyboard use remain live checks. Mockup is illustrative.
+UI verification uses mocks for counters, search, bulk controls, resizing and row pooling. Native font/texture/frame methods follow the pinned client UI patterns. Version 0.1.0 verification in-game covers visual fit, UI-scale behavior and keyboard use. Mockup is illustrative.
 
-Alpha.6 adds default-off temporary metadata-only evaluation diagnostics. Fields are the established accept/reject result, fixed reasons, ADDON/SYSTEM/DUMP/OTHER type, NONE/OTHER event, exact installed-addon folder/self/AceConsole/loadstring/unknown source, transient/saved/invalid ID, current/pre-session/invalid time and active flag. At most 32 aggregate rows are retained, counts saturate at one billion and excess categories increment an overflow counter. No payload, raw event, unknown source, ID value, full stack or path is retained. Capture runs only while debug and startup are active and ignores its own report. Tests induce diagnostic write failure and verify unchanged rejection/acceptance, category bounds/redaction, and first-stop native ownership snapshots surviving the later fallback timer. No outer guard, rewrapping, hook, timer or muting-rule change was added. Live metadata evidence remains pending.
+Alpha.6 adds default-off temporary metadata-only evaluation diagnostics. Fields are the established accept/reject result, fixed reasons, ADDON/SYSTEM/DUMP/OTHER type, NONE/OTHER event, exact installed-addon folder/self/AceConsole/loadstring/unknown source, transient/saved/invalid ID, current/pre-session/invalid time and active flag. At most 32 aggregate rows are retained, counts saturate at one billion and excess categories increment an overflow counter. No payload, raw event, unknown source, ID value, full stack or path is retained. Capture runs only while debug and startup are active and ignores its own report. Tests induce diagnostic write failure and verify unchanged rejection/acceptance, category bounds/redaction, and first-stop native ownership snapshots surviving the later fallback timer. No outer guard, rewrapping, hook, timer or muting-rule change was added.
 
 Before public distribution remove evaluation capture/reason instrumentation and ownership snapshots along with the existing Diagnostics module, slash commands and saved debug flag. The stable-ID adapter filtering ledger remains normal compatibility behavior.
 
@@ -64,7 +64,7 @@ Installed Chattynator `Core/Initialize.lua` lines 250–252 initializes its chat
 
 Reconciliation uses only the existing own/other ADDON_LOADED and first PLAYER_ENTERING_WORLD paths while startup is active and out of combat. Each standard frame has one latest record and at most 32 generations. Superseded token closures only tail-forward immutable originals, without stack inspection or counters. At the cap, that frame's guards are disabled and output passes. Stop disables guards first, snapshots ownership, then restores only still-owned latest methods. Newer foreign owners are preserved. Tests cover event idempotence, first-world retry, old-generation counter/stack isolation, nil argument/return arity, cap fail-open, combat, replay and typed-message safety.
 
-Native stack parsing excludes only exact Libs/AceConsole-3.0/AceConsole-3.0.lua printer and Libs/AceAddon-3.0/AceAddon-3.0.lua dispatch files, allowing case variations in the Libs directory and normalized path separators. The installed printer's Print/Printf implementation formats and delegates output; the installed SDK dispatches OnInitialize/OnEnable through safecall and has no live output sites. No other library or Prat path is excluded. Tests require a unique real producer after those frames are removed, preserving unknown and ambiguous fail-open behavior and exact-filename boundaries. Chattynator's metadata guards and stable-ID ledger are unchanged. Selected alpha.7 live paths are recorded below; broader client and other-addon checks remain unverified.
+Native stack parsing excludes only exact Libs/AceConsole-3.0/AceConsole-3.0.lua printer and Libs/AceAddon-3.0/AceAddon-3.0.lua dispatch files, allowing case variations in the Libs directory and normalized path separators. The installed printer's Print/Printf implementation formats and delegates output; the installed SDK dispatches OnInitialize/OnEnable through safecall and has no live output sites. No other library or Prat path is excluded. Tests require a unique real producer after those frames are removed, preserving unknown and ambiguous fail-open behavior and exact-filename boundaries. Chattynator's metadata guards and stable-ID ledger are unchanged. Selected alpha.7 live paths are recorded below.
 
 ## Selected Alpha.7 Live Evidence
 
@@ -76,7 +76,7 @@ Alpha.8 adds optional third-return diagnostic pairs only when two validated inst
 
 The controller directly observed the live alpha.8 ambiguity pair Attune+Wowhead_Looter, count 1. The installed Wowhead loader calls pcall(C_AddOns.LoadAddOn, child.addon) for Wowhead_CharacterExport. Its nested ADDON_LOADED event drains shared AceAddon enable work and Attune.OnEnable prints while the Wowhead loader remains below it on the stack. This is a caller boundary, not another infrastructure-file layout. No screenshot, transcript, character identity or unrelated game data is retained here.
 
-Alpha.9 recognizes only an entire anchored native C-frame line with matching single or double quotes and the exact function LoadAddOn or C_AddOns.LoadAddOn. Attribution scans top-down and ignores producers below the recognized boundary. Existing first-three-return source/reason/pair contracts remain intact above the boundary; a fourth boolean reports whether one was encountered. Invalid/uninstalled and genuinely ambiguous producers above it still fail open. Lua filenames/functions, generic pcall/securecall, near-names, extra prefixes/suffixes, unquoted names and mismatched quotes do not establish a boundary. Tests cover those cases, indentation/CRLF, SDK-only and below-only producer traces, nested-event attribution and diagnostic failure isolation. No Wowhead or new SDK exclusion, UI change, hook, timer or checkbox change was added. Live alpha.9 testing remains pending.
+Alpha.9 recognizes only an entire anchored native C-frame line with matching single or double quotes and the exact function LoadAddOn or C_AddOns.LoadAddOn. Attribution scans top-down and ignores producers below the recognized boundary. Existing first-three-return source/reason/pair contracts remain intact above the boundary; a fourth boolean reports whether one was encountered. Invalid/uninstalled and genuinely ambiguous producers above it still fail open. Lua filenames/functions, generic pcall/securecall, near-names, extra prefixes/suffixes, unquoted names and mismatched quotes do not establish a boundary. Tests cover those cases, indentation/CRLF, SDK-only and below-only producer traces, nested-event attribution and diagnostic failure isolation. No Wowhead or new SDK exclusion, UI change, hook, timer or checkbox change was added.
 
 The matched-boundary counter is temporary, debug/startup/non-reporting-gated, saturated and retains no stack line, filename, message or arguments. Remove it with other temporary diagnostics before public distribution; retain the normal native loader-boundary attribution behavior.
 

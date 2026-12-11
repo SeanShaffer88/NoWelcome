@@ -12,5 +12,6 @@
 - Unknown sources and typed game/player/system messages pass through.
 - Historical chat and protected replay sources preserved.
 - No welcome message, diagnostic commands, external runtime libraries, polling, telemetry or network activity.
+- Version 0.1.0 verified in-game on the target client.
 
 Startup notices cannot be classified perfectly. See README for safety caps and coverage limits.

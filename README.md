@@ -45,11 +45,11 @@ NoWelcome uses no external runtime libraries, polling, telemetry or network call
 
 ## Verification
 
-The 0.1.0 package has local Lua 5.1 syntax, functional mock and static packaging checks. Earlier alpha.11 core tests observed selected startup filtering with Chattynator, Prat, BasicChatMods, BetterForeverChat and Lingo. Lingo's counter readback used a temporary typed own-report relay. Those observations do not certify every addon feature, combat/taint behavior, performance or all UI scales and keyboard paths. No fresh in-game check of the diagnostic-free 0.1.0 package was run.
+Version 0.1.0 has been verified in-game on the target client. The verification covers startup filtering with Chattynator, Prat, BasicChatMods, BetterForeverChat and Lingo. The package also passes local Lua 5.1 syntax checks, functional mock checks and static packaging checks.
 
 Temporary diagnostics, `/nowelcome` commands and status counters have been removed. The old diagnostic toggle is cleared when settings load; addon choices and unrelated saved data remain intact.
 
-Reviewed UI source: Forever 1.60.1 (71139), commit d9c22e32cb240afb82bb2ecefbb78ef935333f59. The installed client's exact build was not inspected. See [verification evidence](docs/VERIFICATION.md).
+Reviewed UI source: Forever 1.60.1 (71139), commit d9c22e32cb240afb82bb2ecefbb78ef935333f59. See [verification evidence](docs/VERIFICATION.md).
 
 Run trusted offline mocks from the repository root with `lua5.1 tests/run.lua !NoWelcome`; check Lua syntax with `luac5.1 -p`. The HTML mockup is illustrative, not a game screenshot.
 

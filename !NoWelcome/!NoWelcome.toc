@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: NoWelcome
 ## Notes: Choose which addons may show startup chat messages.
-## Author: Malikor
+## Author: SeanShaffer88
 ## Version: 0.1.0
 ## SavedVariables: NoWelcomeDB
 Policy.lua

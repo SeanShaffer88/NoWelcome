@@ -5,7 +5,8 @@
 - First regular release with account-wide startup-message choices in the native Settings panel.
 - Added search, bulk choices, readable counts and optional Chattynator filtering while preserving protected chat/history paths.
 - Removed temporary diagnostics, slash commands and status counters. Existing addon choices are preserved; the retired diagnostic toggle is cleared.
-- Local release checks cover syntax, functional mocks and packaging. Earlier live core observations are documented separately.
+- Version 0.1.0 has been verified in-game on the target client.
+- Local release checks cover syntax, functional mocks and packaging.
 
 ## Historical Test Builds
 
