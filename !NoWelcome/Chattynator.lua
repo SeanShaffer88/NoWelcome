@@ -33,6 +33,7 @@ local function filter(data)
     end
     marked[id] = { source = source, timestamp = timestamp }
     hidden = hidden + 1
+    if context.NoteHidden then context.NoteHidden() end
     return false
 end
 
