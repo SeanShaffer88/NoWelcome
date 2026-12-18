@@ -3,7 +3,18 @@ local Policy = addon.Policy
 local installed, wrappers = {}, {}
 local frameRecords = {}
 local active, enteredWorld = false, false
+local hiddenThisSession = 0
 local events = CreateFrame("Frame")
+
+-- Per-session feedback only; nothing is printed to chat. The settings panel reads this.
+function addon.RecordHidden()
+    hiddenThisSession = hiddenThisSession + 1
+    if addon.RefreshSessionStatus then addon.RefreshSessionStatus() end
+end
+
+function addon.SessionHidden()
+    return hiddenThisSession
+end
 
 function addon.ListAddons()
     local entries = {}
@@ -58,9 +69,13 @@ local function wrap(frame)
         -- Typed messages carry routing IDs in positions 5–7 after text/RGB.
         if token.enabled and active and select(5, ...) == nil and select(6, ...) == nil and select(7, ...) == nil then
             local ok, stack = pcall(debugstack, 2, 40, 0)
-            if ok and not Policy.IsReplaySource(stack) then
-                local source = Policy.Source(stack, installed, selfFolder)
-                if Policy.ShouldHide(addon.db, active, source) then return end
+            -- Cheap pre-check: stacks with no addon path cannot be attributed or replayed.
+            if ok and type(stack) == "string" and stack:find("AddOns/", 1, true) then
+                local replay, source = Policy.Scan(stack:gsub("\\", "/"), installed, selfFolder)
+                if not replay and Policy.ShouldHide(addon.db, active, source) then
+                    addon.RecordHidden()
+                    return
+                end
             end
         end
         return original(self, ...)
@@ -89,7 +104,8 @@ events:SetScript("OnEvent", function(_, event, loaded)
         if addon.Chattynator then
             addon.Chattynator.Init({ SessionStart = epoch,
                 IsActive = function() return active end,
-                IsMuted = function(folder) return installed[folder] == true and not Policy.IsAllowed(addon.db, folder) end })
+                IsMuted = function(folder) return installed[folder] == true and not Policy.IsAllowed(addon.db, folder) end,
+                NoteHidden = function() addon.RecordHidden() end })
         end
         addon.CreateSettings()
         -- Missing timing support fails open; no permanent chat interception.

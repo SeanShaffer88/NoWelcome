@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.0 — 2026-12-17
+
+- Startup attribution is cheaper: stacks with no addon path skip parsing, and replay detection plus source attribution now share one pass over the stack.
+- The Settings panel shows how many startup messages were hidden this session, counting both chat-frame and Chattynator hides. Nothing is printed to chat.
+- The Settings panel says plainly when nothing is muted yet, and the addon list is enumerated once per panel show instead of on every keystroke and click.
+- Replay protection for Leatrix Plus, EnhanceQoL and BasicChatMods now comes from one shared list for both the native and Chattynator paths.
+- Version identity reconciled: the in-game version matches the public release line (the newest CurseForge file was 1.2.1 while the addon still reported 0.1.0).
+- Filtering still stops on timeout or combat, and unknown sources still pass through.
+
 ## 0.1.0 — 2026-12-03
 
 - First regular release with account-wide startup-message choices in the native Settings panel.

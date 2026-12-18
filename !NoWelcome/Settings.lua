@@ -38,29 +38,52 @@ function addon.CreateSettings()
     counts:SetPoint("TOPLEFT", 20, -158)
     local showing = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     showing:SetPoint("TOPRIGHT", -40, -158)
+    local session = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    session:SetPoint("TOPLEFT", 20, -175)
+    session:SetJustifyH("LEFT")
+    local hint = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    hint:SetPoint("TOPRIGHT", -40, -175)
+    hint:SetJustifyH("RIGHT")
     local surface = panel:CreateTexture(nil, "BACKGROUND")
-    surface:SetPoint("TOPLEFT", 16, -181)
+    surface:SetPoint("TOPLEFT", 16, -191)
     surface:SetPoint("BOTTOMRIGHT", -20, 101)
     surface:SetColorTexture(0.04, 0.045, 0.05, 0.82)
     local scroll = CreateFrame("ScrollFrame", nil, panel, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 24, -187)
+    scroll:SetPoint("TOPLEFT", 24, -197)
     scroll:SetPoint("BOTTOMRIGHT", -40, 107)
     local content = CreateFrame("Frame", nil, scroll)
     content:SetSize(420, 1)
     scroll:SetScrollChild(content)
     local rows = {}
-    local function updateCounts(entries)
+    -- The addon list is enumerated once per panel show; search and clicks reuse the cache.
+    local cachedEntries
+    local function entries()
+        if not cachedEntries then cachedEntries = addon.ListAddons() end
+        return cachedEntries
+    end
+    local function sessionText()
+        local hidden = addon.SessionHidden and addon.SessionHidden() or 0
+        if hidden == 1 then return "This session: 1 startup message hidden." end
+        return string.format("This session: %d startup messages hidden.", hidden)
+    end
+    local function updateCounts(list)
         local muted = 0
-        for _, entry in ipairs(entries) do
+        for _, entry in ipairs(list) do
             if not Policy.IsAllowed(addon.db, entry.folder) then muted = muted + 1 end
         end
-        counts:SetText(string.format("%d Addons · %d Muted", #entries, muted))
+        counts:SetText(string.format("%d Addons · %d Muted", #list, muted))
+        session:SetText(sessionText())
+        hint:SetText(muted == 0 and "Nothing is muted yet. Uncheck an addon to mute it." or "")
+    end
+    -- The host calls this after each hidden message so an open panel stays current.
+    addon.RefreshSessionStatus = function()
+        session:SetText(sessionText())
     end
     local function refresh()
         local query = search:GetText():lower()
-        local entries = addon.ListAddons()
+        local list = entries()
         local visible = 0
-        for _, entry in ipairs(entries) do
+        for _, entry in ipairs(list) do
             if query == "" or entry.title:lower():find(query, 1, true) or entry.folder:lower():find(query, 1, true) then
                 visible = visible + 1
                 local row = rows[visible]
@@ -77,7 +100,7 @@ function addon.CreateSettings()
                     row.hint:SetHeight(12)
                     row:SetScript("OnClick", function(self)
                         Policy.SetAllowed(addon.db, self.folder, self:GetChecked() == true)
-                        updateCounts(addon.ListAddons())
+                        updateCounts(entries())
                     end)
                     rows[visible] = row
                 end
@@ -95,11 +118,12 @@ function addon.CreateSettings()
         for i = visible + 1, #rows do rows[i]:Hide() end
         content:SetHeight(math.max(1, visible * 36))
         scroll:SetVerticalScroll(0)
-        updateCounts(entries)
-        showing:SetText(string.format("Showing %d of %d", visible, #entries))
+        updateCounts(list)
+        showing:SetText(string.format("Showing %d of %d", visible, #list))
     end
     local function setAll(allowed)
-        for _, entry in ipairs(addon.ListAddons()) do
+        cachedEntries = addon.ListAddons()
+        for _, entry in ipairs(cachedEntries) do
             Policy.SetAllowed(addon.db, entry.folder, allowed)
         end
         refresh()
@@ -127,10 +151,14 @@ function addon.CreateSettings()
         end
     end)
     search:SetScript("OnTextChanged", refresh)
-    panel:SetScript("OnShow", refresh)
+    panel:SetScript("OnShow", function()
+        cachedEntries = nil
+        refresh()
+    end)
     local category = Settings.RegisterCanvasLayoutCategory(panel, panel.name)
     Settings.RegisterAddOnCategory(category)
     addon.panel, addon.search, addon.rows, addon.scroll = panel, search, rows, scroll
     addon.checkAll, addon.uncheckAll = checkAll, uncheckAll
     addon.counts, addon.showing = counts, showing
+    addon.session, addon.hint = session, hint
 end
