@@ -1,4 +1,19 @@
-# NoWelcome
+<h1 align="center">NoWelcome</h1>
+<p align="center"><strong>Choose which WoW: Forever addons may post identifiable startup notices.</strong></p>
+
+<div align="center">
+
+[English](README.md) · [Español](docs/i18n/README.es.md) · [Français](docs/i18n/README.fr.md) · [Deutsch](docs/i18n/README.de.md) · [Italiano](docs/i18n/README.it.md) · [Português (Brasil)](docs/i18n/README.pt-BR.md) · [Polski](docs/i18n/README.pl.md) · [日本語](docs/i18n/README.ja.md) · [简体中文](docs/i18n/README.zh-Hans.md)
+
+[![Release](https://img.shields.io/github/v/release/SeanShaffer88/NoWelcome?label=release)](https://github.com/SeanShaffer88/NoWelcome/releases/tag/v1.3.0) · [![Checks](https://github.com/SeanShaffer88/NoWelcome/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/SeanShaffer88/NoWelcome/actions/workflows/checks.yml) · [![Game](https://img.shields.io/badge/WoW-Forever%201.60.1-blue)](README.md) · [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+[Download ZIP](https://github.com/SeanShaffer88/NoWelcome/releases/download/v1.3.0/NoWelcome-1.3.0.zip) · [Release notes](https://github.com/SeanShaffer88/NoWelcome/releases/tag/v1.3.0)
+
+</div>
+
+**Current release: 1.3.0.** Version 1.3.0 speeds startup-message checks and settings-list loading and shows a count of hidden startup messages this session. It filters only during a bounded startup window; ambiguous and typed player/game/system messages pass through. The historical v0.1.0 in-game verification is not a new v1.3.0 client test.
+
+The localized quick guides are machine-assisted and await native-language review. They do not imply a localized addon interface. The English documentation remains the detailed reference.
 
 Choose which WoW: Forever add-ons may post chat messages when you sign in.
 
